@@ -73,7 +73,7 @@ Good to know:
  - Ungettable characters (**ungettableChar** in utils.py, like ssr_hazi) are never on a banner, and the console doesn't warn about them. To give one to a player, add it to their **inventory** in Compass (like `ssr_hazi: 1`). To make one gettable, take it out of ungettableChar and add it to a banner.
 
 ## Items
-Players buy items with **Grist** in **/item store**, put one in their team's item slot with **/item equip**, and check it with **/item show**. The equipped item helps the whole team in every battle. Every /item reply is only visible to the player who used the command.
+Players buy items with **Grist** in **/shop item**, put one in their team's item slot with **/item equip**, and check it with **/item show**. The equipped item helps the whole team in every battle. Every /item reply is only visible to the player who used the command.
 
 | Item | Price | What it does |
 |---|---|---|
@@ -89,7 +89,25 @@ Players buy items with **Grist** in **/item store**, put one in their team's ite
 | Noah's Larpometer | 65 | +10% Grist for every battle your team wins (rounded up), but nobody's HP can be seen during battles |
 | Samsung Camera | 40 | The enemy team skips its first turn of each battle |
 | Huawei Laptop | Not sold | Your whole team skips its first 3 turns of each battle, then gets +25% ATK, 25% less damage taken and +25% ACC for the rest of the battle. Has a 10% chance to drop when you beat Garry's Mod |
+| Stolen Grist Cache | Not sold | Opens as soon as it drops: +500 Grist. It isn't kept as an item, so it can drop again. Has a 1% chance to drop when you beat the Conquistador (getting it is the Spanish gold achievement) |
 | Ultimate Weapon | Not sold | Adds an **Absorb** button to battles (explained below). Has a 20% chance to drop when you beat the Heroes of Legend (that fight is commented out right now, so it can't drop) |
+
+The achievement rewards (not sold, each one comes from its achievement in /achievements):
+
+| Item | Achievement | What it does |
+|---|---|---|
+| Milk Bottle | Make a Wish | Regeneration (5% of max HP every turn) and debuff immunity for every team member for the first 2 turns |
+| Agent Badge | Missed me ;) | Every attack a team member evades gives them +5% EVA for the rest of the battle, up to +25% |
+| Battle Worn Spear | Decimation^3 | +30% ATK and +30% ACC for the 3rd member of the team during the first 3 turns |
+| Underdogs Belt | Davids vs Goliath | +25% max HP, +25% ATK, 25% less damage taken, +25% EVA and +25% ACC for every R character on the team |
+| Dueling Sword | Fancy a duel? | +50% max HP, +50% ATK, 50% less damage taken, +50% EVA and +50% ACC, only when the team is 1 character |
+| Dersite Noble's Pendant | Spanish gold | +20% Grist for wins, but -50% max HP for every team member |
+| Diamonds Candies | Moirail | -10% ATK and 10% less damage taken for every team member |
+| Hearts Candies | Passionate | Once per battle, when a team member drops below 50% HP, the whole team heals 25% of their max HP |
+| Hidden C4 | Expert Defuser | When the team member with the lowest max HP goes down, they explode: everyone on the field takes 25% of their own max HP |
+| Timetables | I Don't Use Time Travel Anymore | Once per battle, when a team member takes more than 150 damage in 1 turn, they heal that much |
+| Magic Cueball | I Knew You'd Say That | Every attack lands, the team's and the enemies' |
+| 3 in the Morning Dress | The Strongest Doggy Girl in Paradox Space | A **Shuffle Enemies** button, once per battle: the enemies get a new random turn order (greyed out with fewer than 2 enemies) |
 
 How items work:
  - A player can own one of each item. Equipping doesn't use the item up, and swapping puts the old item back with their other items.
@@ -119,13 +137,25 @@ Players earn Grist by **winning** a /battle. Losing, retreating or letting the b
 | Hegemonic Brute | 45 |
 | Heroes of Legend (John, Rose, Dave and Jade, can't be fought right now) | 0 |
 | Garry's Mod | 50 |
+| Sweep (Underlings, a random line-up) | 5 per Imp Gaggle, 15 per Ogre, 20 per Basilisk, 35 per Lich, added up (20 to 75) |
+| Giclops (Underlings) | 150 |
 
-Players can spend Grist on items, or on rolls with the **Buy a Roll** button in /item store. A roll costs 15 Grist and they can buy as many as they like. To change the price, edit **rollPrice** in utils.py and restart the bot.
+Players can spend Grist on items, or on rolls with the **Buy a Roll** button in /shop item. A roll costs 15 Grist and they can buy as many as they like. To change the price, edit **rollPrice** in utils.py and restart the bot.
 The **Buy 10 Rolls** button gives 10 rolls for 135 Grist, also as many times as they like. To change it, edit **rollBundleAmount** and **rollBundlePrice** in utils.py and restart the bot.
 
 To change the battle amounts, edit **gristRewards** in utils.py (search for it with CTRL + F) and restart the bot. A new enemy needs a line there too, otherwise beating it gives 0 Grist and the console says so. It also has to be added to a category in **battleCategories** (utils.py), otherwise it doesn't show up in /battle.
 
 **The Conquistador steals Grist** (Loot & Pillage): every party member that goes down while he is standing loots 10 Grist. Beating him gets all of it back on top of the reward. Losing, retreating or timing out loses it (a player can't go below 0 Grist). To change the amount or give it to another enemy, edit **enemyLoot** in utils.py.
+
+**Sweep** (the Underlings category) is a fight against 4 Underlings that are rolled every time: the furthest left is a Lich 1 in 4 times, the 2nd a Basilisk 1 in 3, the 3rd an Ogre 1 in 2, and every other spot (always the furthest right) is an Imp Gaggle. The chances are in **enemyGroups** ("random"), and where they stand in its "formation": the Imp Gaggles stand in a diamond like the team (a triangle pointing right with the Lich), and the others take an imp spot ("blocks"). Their stats and moves in **enemyAttributes** and **enemyAbilities** like every enemy.
+ - **Strength in Numbers** (**enemyPacks**): every Imp Gaggle gets +100% ATK, DEF and EVA for every Imp Gaggle standing (itself too), up to 4. Their HP isn't boosted (only the little bit their DEF adds to it, like every enemy's DEF). A standing Lich keeps them at 4. When one goes down the others get weaker again.
+ - The Ogre and the Lich can't Bleed (**enemyImmunities**).
+ - **The Lich** (**enemyRaisers**): while he stands, every ally that goes down comes right back with half its HP, and he skips his next turn (once, however many he raised). He can't raise himself, so beating him first stops it.
+
+**Giclops** (the Underlings category) is 1 big enemy made of 2: the **Giclops Body** and the **Giclops Head**, each with their own HP. Beating either of them wins the fight (**oneDownWins** in **enemyGroups**). If only the Head goes down, the Body stays on the battle screen (**drawnWith**).
+ - Both halves take 50% less damage from Burn and Bleed (**enemyTickResist**).
+ - The Body gets 2 moves a turn. Its Slam (rear up, then smash the whole team next turn) can only be its 2nd move of a turn (**onlyLast**).
+ - The Head's EVA is the Body's % of HP left: 100 at full HP, 50 at half, and only 5 below 15% (**enemyEvasionFollows**). The battle embed shows it next to the Head. Its Eye Beam is true damage (DEF doesn't help) and can only be used every other turn, Eye Cleanse only when it has a debuff.
 
 There is no limit on Grist from battles: every win pays its full reward, bosses too, as many times as players like.
 
@@ -162,7 +192,7 @@ The first time the bot starts with an empty **items** collection, it fills it wi
 4. Change the values to what you want. The fields are explained below. Keep the quotes around text, and leave numbers without quotes.
 5. Click **Insert**.
 6. Restart the bot and read the console. If something is wrong you'll see an **[ITEM WARNING]** line that names the item and says what to fix, for example a price saved as text or a misspelled effect. The bot keeps running, it just leaves out what it can't use.
-7. In Discord run **/item store** to check it. New items go at the end of the store.
+7. In Discord run **/shop item** to check it. New items go at the end of the store.
 
 To **change** an item, hover over its document in Compass, click the pencil, change the value, click **Update** and restart the bot. To **remove** one, click the bin icon on its document and restart.
 
@@ -182,17 +212,29 @@ To **change** an item, hover over its document in Compass, click the pencil, cha
 | `crit_chance` | Every hit the team lands has a chance to be a critical hit | `chance` (the %), `multiplier` (1.5 = 1.5x damage) |
 | `periodic_heal` | Every few turns, everyone on the team heals a % of their max HP | `every` (5 = turns 5, 10, 15...), `percent` |
 | `basic_attack_bleed` | Every hit from a basic attack (each character's first move) gives the enemy a stack of Bleed | `percent` (of the enemy's max HP), `turns`, optional `max_stacks` |
-| `grist_bonus` | More Grist for every battle the team wins (rounded up) | `percent` |
+| `grist_bonus` | More Grist for every battle the team wins (rounded up), and optionally stats like stat_percent (Dersite Noble's Pendant) | `percent`, optional stats |
 | `skip_enemy_turns` | The enemy team skips its first few turns of each battle | `turns` |
 | `delayed_stat_percent` | Like stat_percent, but it only starts after the first few turns and then lasts the rest of the battle | the stats, plus `turns` (3 = it starts on turn 4) |
 | `basic_attack_damage` | Basic attacks (each character's first move) do that % more damage | `percent` |
 | `absorb` | The Absorb / Release button, like the Ultimate Weapon | none |
+| `temp_stat_percent` | Like stat_percent, but only for the first few turns of each battle (Battle Worn Spear) | the stats, plus `turns` |
+| `milk_start` | Regeneration and debuff immunity for the whole team for the first few turns (Milk Bottle) | `percent` (healed every turn), `turns` |
+| `dodge_eva` | Every attack a team member evades gives them +EVA for the rest of the battle (Agent Badge) | `percent`, optional `max_stacks` (5 = up to 5 times) |
+| `emergency_heal` | Once, when a team member drops below a % of their HP, the whole team heals (Hearts Candies) | `below`, `percent` |
+| `death_blast` | The team member with the lowest max HP explodes when they go down (Hidden C4) | `percent` (of everyone's own max HP) |
+| `big_hit_heal` | Once, a team member who took more than that much in 1 turn heals it back (Timetables) | `amount` |
+| `sure_hits` | Every attack lands, both teams (Magic Cueball) | none |
+| `shuffle_enemies` | The Shuffle Enemies button, once per battle (3 in the Morning Dress) | none |
+| `grist_chest` | Opens as soon as it drops and gives that much Grist, it isn't kept so it can drop again (Stolen Grist Cache, use it with drop_from) | `amount` |
 
  - What the stat numbers do: `hp` and `attack` are a % with stat_percent and a flat amount with stat_flat. `defense` always means the team takes that % less damage. `evasion` and `accuracy` are added onto the % chance to dodge or hit. The short names `atk`, `def`, `eva` and `acc` work too.
  - **in_store**, **drop_from** and **drop_chance** (optional): for an item that can't be bought and drops from an enemy instead, like Knife Noir. Use `"in_store": false`, the /battle enemy like `"drop_from": "Jack Noir"` and the % chance like `"drop_chance": 10`.
  - **skip_chance** and **skip_text** (optional): a downside like the Protein Brick has. skip_chance is the % chance every turn that the whole team skips its turn, and skip_text is what the battle log says when it happens.
  - **skip_turns** (optional): a downside like the Huawei Laptop has. The whole team always skips its first that many turns of each battle, like `"skip_turns": 3`. skip_text works with it too.
  - **team_slot** (optional, for the stat effects): only that member of the team gets the stats, like the Dersite Longman's Spear's `"team_slot": 3`.
+ - **rarity** (optional, for the stat effects): only the team members of that rarity get the stats, like the Underdogs Belt's `"rarity": "R"` (`"R"`, `"SR"` or `"SSR"`).
+ - **solo** (optional, for the stat effects): with `"solo": true` (Boolean in Compass) the stats only work when the team is 1 character, like the Dueling Sword.
+ - Stat numbers can be below 0 to lower a stat, like the Diamonds Candies' `"attack": -10` (max HP can't go down by 100% or more).
  - **hide_hp** (optional): a downside like Noah's Larpometer has. With `"hide_hp": true` (Boolean in Compass) nobody's HP can be seen in the battle embed.
  - **max_stacks** (optional, for `basic_attack_bleed`): the most stacks of Bleed one enemy can have at once, like Knife Noir's `"max_stacks": 3`. Hits on an enemy that already has that many don't add another stack. Leave it out (or use 0) for no limit.
 
@@ -202,6 +244,25 @@ Good to know:
  - Don't rename an item that people already own. Players' items are saved by name, so they would lose it.
  - A brand-new kind of effect (something none of the effects above can do) needs code in item_helper.py and battle.py first.
  - The store can show up to 23 items, because Discord allows 25 buttons and two of them are Buy a Roll and Buy 10 Rolls.
+
+## Premium shop and skins
+**/shop premium** sells skins for the characters, paid with **Boondollars** (the achievement currency). It shows 1 skin per page with its picture and price, and 3 buttons: **◀** and **▶** go to the previous and next skin (round and round), **Purchase** buys the one on the page. A skin can only be bought once, and only with enough Boondollars. **/shop item** is the item store (it used to be /item store). Both only show to the player who used them.
+ - Bought skins show on **/inventory** (with the Boondollars). **/skin equip** puts one on, like `/skin equip char:Homestuck type:[Tour of a Lifetime] Homestuck skin:Monochromatic`. The type menu only shows cards that have skins, and **Default** in skin takes it off again.
+ - A skin changes the character's picture on the battle screen. It is locked in when a battle starts, like items.
+ - Everything is in **skinList** in utils.py: the card, the skin's name, the price in Boondollars and the picture in graphics/battle/skins, in the order the shop shows them. A skin that isn't the same size as the normal sprite also needs **feet** (where its feet are in the picture, like **characterFeet** in main.py), so it stands in the same spot.
+ - Saved on each player's document: **skins** (the ones they bought, like `r_trey:Monochromatic`) and **equipped_skins** (like `{"r_trey": "Monochromatic"}`). To give someone Boondollars by hand, add or change their **boondollars** field (Int32) in Compass.
+ - /shop and /skin are new, so they need **/syncapp** once (then CTRL + R in Discord).
+
+## Recycling
+**/recycle** turns characters into rolls (an R is worth 1 point, an SR 5 and an SSR 100, every 10 points is a roll). Every SSR recycled also gives **15 Boondollars** on top of its rolls (**ssrRecycleBoondollars** in utils.py).
+
+## Achievements
+**/achievements** lists every achievement with its condition and reward, ✅ for the ones the player has. Each page is 1 enemy's achievements, and the **Next Page** button goes to the next page (back to the first after the last). Only the player who used the command can press it. The footer shows their **Boondollars**, the premium currency achievements pay out (it isn't spent on anything yet).
+ - The bot checks every battle when it ends (win, lose, retreat or time out) and gives each achievement once, the first time its condition happens. The battle's ending message says what was unlocked and what it gave.
+ - Everything about them is in **achievementList** in utils.py: the sections, names, conditions shown in /achievements and rewards (`boondollars`, `grist`, an `item` and/or an `emblem` for /profile). The checks themselves are in **achievement_helper.py**, one per achievement id, so a new achievement needs a check there too.
+ - Saved on each player's document: **achievements** (the ids they have), **boondollars**, and **achievement_progress** (the Spearman wins for Decimation^3, and the Jack Noir wins of the day for It hasn't been a pleasure., counted per UTC day).
+ - Ascend more casually. has no condition yet, so nobody can get it. The Heroes of Legend ones can't be gotten while that fight is commented out.
+ - A reward item the player already owns isn't given twice (1 of each item).
 
 ## Trading
 **/trade** gives characters to another player, and can ask for some of theirs back:
@@ -228,7 +289,7 @@ The other player gets the request in a **DM** with a green **Yes** and a red **N
 
 Good to know:
  - Every /battle a player starts counts as a fight against that enemy (wins, losses and retreats), saved in **fought** on their document in MongoDB. Fights from before /profile existed weren't counted.
- - The emblems are in **achievementEmblems** in utils.py (id, name and PNG in graphics/emblems). Nothing gives them out yet: to give one, add its id to an **emblems** list on the player's document in MongoDB (in Compass: add a field `emblems`, type Array, with for example `spanishgold` in it). A new emblem needs its PNG in graphics/emblems and a line in achievementEmblems.
+ - The emblems are in **achievementEmblems** in utils.py (id, name and PNG in graphics/emblems). Six achievements give them out (Spanish gold, It hasn't been a pleasure., Closeted Furry, Heavy Lifter, Insult to Injury and Beyond Canon). To give one by hand, add its id to an **emblems** list on the player's document in MongoDB (in Compass: add a field `emblems`, type Array, with for example `spanishgold` in it). A new emblem needs its PNG in graphics/emblems and a line in achievementEmblems.
  - What /profile edit changes is saved in **profile** on their document (**favorite**, **hidden_emblems**, **hide_most_fought**).
  - /profile is new, so it needs **/syncapp** once (then CTRL + R in Discord).
 

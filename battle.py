@@ -2,13 +2,14 @@ import copy
 import random
 # what some enemies' passives use: if utils.py doesn't have one of these (an older copy of it got saved over a newer one),
 # battles still work without that passive and the console says what is missing
-enemySummons, enemyLoot, enemyBlasts, enemyForesight, enemyPremonitions, enemyRewinds, enemyChipRewinds, enemyNegates, enemyLastWords, characterPassives, enemyStatsShown, enemyDeathBeams, ultimateWeaponOff = {}, {}, {}, [], {}, {}, {}, {}, {}, {}, [], {}, []
+enemySummons, enemyLoot, enemyBlasts, enemyForesight, enemyPremonitions, enemyRewinds, enemyChipRewinds, enemyNegates, enemyLastWords, characterPassives, enemyStatsShown, enemyDeathBeams, ultimateWeaponOff, enemyPacks, enemyRaisers, enemyEvasionFollows, enemyImmunities, enemyTickResist = {}, {}, {}, [], {}, {}, {}, {}, {}, {}, [], {}, [], {}, {}, {}, {}, {}
 from utils import *
 import utils
-for setting in ("enemySummons", "enemyLoot", "enemyBlasts", "enemyForesight", "enemyPremonitions", "enemyRewinds", "enemyChipRewinds", "enemyNegates", "enemyLastWords", "characterPassives", "enemyStatsShown", "enemyDeathBeams", "ultimateWeaponOff"):
+for setting in ("enemySummons", "enemyLoot", "enemyBlasts", "enemyForesight", "enemyPremonitions", "enemyRewinds", "enemyChipRewinds", "enemyNegates", "enemyLastWords", "characterPassives", "enemyStatsShown", "enemyDeathBeams", "ultimateWeaponOff", "enemyPacks", "enemyRaisers", "enemyEvasionFollows", "enemyImmunities", "enemyTickResist"):
   if not hasattr(utils, setting):
     print(f"[UTILS WARNING] utils.py has no {setting}, so the passive that uses it is off. Was an older copy of utils.py saved over a newer one?")
 import item_helper  # the equipped item (items are in MongoDB), item_helper.py does what it does in battle
+import achievement_helper  # achievements: what happens in every battle gets recorded for them ("track")
 
 # Store global variable of turn order based on discord id so that battles dont get mixed up between users at same time
 turnOrder = {}
@@ -32,12 +33,12 @@ LOG_LIMIT = 40      # only remember the newest lines of each battle log (main.py
 # START / ADVANCE / END (the functions main.py calls)
 # ============================================================================
 
-def startBattle(discordID, team, enemies, item=None, absorbed=()):
+def startBattle(discordID, team, enemies, item=None, absorbed=(), fight=None):
   # absorbed = the foes inside the player's Ultimate Weapon, every enemy gets their base stats (also when it isn't equipped)
   print("Battle Started with user", discordID)
   weaponOff = any(enemy in ultimateWeaponOff for enemy in enemies)  # Cheegsprite: the Ultimate Weapon does nothing in this fight
-  absorbed = [foe for foe in absorbed if foe in enemyAttributes] if not weaponOff else []
-  group = next((group for group in enemyGroups.values() if group["enemies"] == enemies), {})  # Heroes of Legend
+  absorbed = [foe for foe in absorbed if enemyKind(foe) in enemyAttributes] if not weaponOff else []
+  group = enemyGroups.get(fight) or next((group for group in enemyGroups.values() if group.get("enemies") == enemies), {})  # Heroes of Legend
   allAbilities[discordID] = getAllAbilities(discordID, team, enemies)
   turnOrder[discordID] = calculateTurnOrder(discordID, team, enemies)
   # Get hp and defense of players and place into battleEHP
@@ -65,9 +66,15 @@ def startBattle(discordID, team, enemies, item=None, absorbed=()):
     "result": None,           # "victory" or "defeat" once the battle is decided
     "item": None,             # the equipped item (item_helper.battleStart fills this in)
     "absorbed": absorbed,     # the foes inside the Ultimate Weapon, main.py saves them when the player wins
+    "oneDownWins": list(enemies) if group.get("oneDownWins") else [],  # the Giclops: beating any 1 of these wins the fight
     "released": False,        # they were let out in this battle (nothing else can be absorbed until the next one)
+    "fight": fight,           # the /battle choice ("Jack Noir", "Ruffian"), for achievements
+    "team": list(team),       # the team in its starting order (Jade's Spatial Shuffle changes the turn order), for achievements
+    "track": achievement_helper.newTrack(),  # what happens in the battle, for achievements
+    "cause": None,            # the move (or Burn / Bleed, a blast, last words) going on right now: what knocked a team member out
   }
   print("Turn order is:", turnOrder[discordID])
+  strengthInNumbers(discordID)  # the Imp Gaggles start with their Strength in Numbers
 
   enemyNames = " & ".join(displayName(discordID, 'enemies', enemy) for enemy in enemies)
   addLog(discordID, f"⚔️ The battle against **{enemyNames}** begins!")
@@ -269,6 +276,10 @@ def enemyTurn(discordID):
     # ...and only happen once a turn, picking one again turns into a different move
     others = [name for name in usable if not goesFirst(name)] or usable
     picks = picks[:1] + [random.choice(others) if goesFirst(name) else name for name in picks[1:]]
+    # "onlyLast" moves (the Giclops Body's Slam) can only be the enemy's last move of the turn, earlier they turn into a different move
+    onlyLast = lambda name: bool(splitOptions(enemyAbilitiesList[name])[1].get('onlyLast'))
+    notLast = [name for name in usable if not onlyLast(name)]
+    picks = [random.choice(notLast) if onlyLast(name) and n < len(picks) - 1 and notLast else name for n, name in enumerate(picks)]
 
     # repeat for number of moves enemy has
     stats = battleStats[discordID]['enemies'][enemy]
@@ -331,8 +342,8 @@ def startRound(discordID):
   info['phase'] = 'players'
   takeSnapshot(discordID)
   addLog(discordID, f"**— Round {info['round']} —**")
-  for stats in battleStats[discordID]['enemies'].values():
-    stats['tookThisTurn'] = 0  # Dave's Rewind
+  for stats in [*battleStats[discordID]['enemies'].values(), *battleStats[discordID]['players'].values()]:
+    stats['tookThisTurn'] = 0  # Dave's Rewind, the Timetables item
   # Rose's premonition (enemyPremonitions in utils.py): nextTurn makes everyone use their basic attack this round
   info['premonition'] = False
   for enemy in aliveUnits(discordID, 'enemies'):
@@ -340,6 +351,8 @@ def startRound(discordID):
     if everyTurns and info['round'] % everyTurns == 0:
       info['premonition'] = True
       addLog(discordID, f"🔮 **{displayName(discordID, 'enemies', enemy)}**'s premonition comes true: everyone uses their basic attack!")
+  if info['premonition']:
+    info['track']['premonitions'].append(info['round'])  # achievements (I Knew You'd Say That)
   item_helper.roundStart(discordID)  # items that do something at the start of a round (heals, bonuses wearing off)
 
 def endRound(discordID):
@@ -367,7 +380,15 @@ def endRound(discordID):
       addLog(discordID, f"🛡️ **{who}**'s {name}{stacks} does nothing ({ticksStopped(discordID, side, unit)['name']})")  # SSR Sam's Branching Pathways
     else:
       notes = []
+      # the Giclops (enemyTickResist in utils.py) takes less from it
+      resist = (battleStats[discordID][side][unit].get('tickResist') or {}).get(name, 0)
+      if resist:
+        amount = max(1, round(amount * (1 - resist / 100)))
+        notes.append(f"{resist:g}% less")
+      info['cause'] = name  # achievements: what knocked a team member out, and how much damage it did
       dealt = dealDamage(discordID, side, unit, amount, chip=True, notes=notes)
+      info['cause'] = None
+      info['track']['dot'][(side, unit, name)] = info['track']['dot'].get((side, unit, name), 0) + dealt
       icon = "🔥" if name == "Burn" else "🩸"
       addLog(discordID, f"{icon} **{who}** takes {dealt} damage from {name}{stacks}{noteText(notes)}")
   if checkBattleOver(discordID):
@@ -415,6 +436,7 @@ def endRound(discordID):
   # enemies that blow up from / get summoned by damage at the end of the round (Burn, Bleed, Void Spot) do it now that the timers are done
   afterMove(discordID)
   clampAllHP(discordID)
+  achievement_helper.checkMoment(discordID)
 
 def tickVoidSpot(discordID):
   # SSR Trey's Reality Sink (Option M): +100% power every turn, after 3 turns it bursts on every enemy
@@ -448,7 +470,8 @@ def checkBattleOver(discordID):
     return info['result']
   if not aliveUnits(discordID, 'enemies'):
     processLastWords(discordID)  # Jade's Doggysplosion goes off even if she was the last one
-  if not aliveUnits(discordID, 'enemies') and not info['blownUp']:
+  downed = any(not isAlive(discordID, 'enemies', unit) for unit in info.get('oneDownWins', []))  # the Giclops: either half is enough
+  if (downed or not aliveUnits(discordID, 'enemies')) and not info['blownUp']:
     info['result'] = 'victory'
   elif not aliveUnits(discordID, 'players'):
     info['result'] = 'defeat'
@@ -482,7 +505,12 @@ def optionChecks(discordID, side, actor, abilityName, options, chosenTarget=None
   # Returns True when the user gets another turn straight away (Fast Forward)
   letters, params = splitOptions(options)
   info = battleInfo[discordID]
-  move = {"side": side, "actor": actor, "ability": abilityName, "parts": [], "lucky": 'O' in letters, "flavor": params.get('flavor')}
+  move = {"side": side, "actor": actor, "ability": abilityName, "parts": [], "lucky": 'O' in letters, "flavor": params.get('flavor'),
+          # for achievements: when, the letters / numbers it really used (resolveMove), what was on the user and the other side
+          "round": info['round'], "counter": counter, "letters": letters, "params": params, "teamAlive": len(aliveUnits(discordID, side)),
+          "actorEffects": {effect['name'] for effect in getEffects(discordID, side, actor)},
+          "foeEffects": {effect['name'] for foe in aliveUnits(discordID, otherSide(side)) for effect in getEffects(discordID, otherSide(side), foe)}}
+  outerCause, info['cause'] = info['cause'], move
 
   # Option I: stacks like "Accelerated" disappear as soon as the user does a different move
   clearStacksOnOtherMove(discordID, side, actor, params)
@@ -538,6 +566,9 @@ def optionChecks(discordID, side, actor, abilityName, options, chosenTarget=None
       optionChecks(discordID, counterSide, countering, counterName, allAbilities[discordID][counterSide][countering][counterName], attacker, counter=True)
   # the Courtyard Droll's C4 goes off, Dave rewinds, and enemies summoned by this move's damage (Garry's Mod) come in, after it is in the log
   afterMove(discordID)
+  info['track']['moves'].append(move)
+  info['cause'] = outerCause
+  achievement_helper.checkMoment(discordID)
   return extraTurn
 
 def resolveMove(discordID, move, letters, params, chosenTarget):
@@ -545,6 +576,7 @@ def resolveMove(discordID, move, letters, params, chosenTarget):
   # lingering effects on your side (M) and then everything aimed at the other side (A B E F M P)
   side, actor = move['side'], move['actor']
   parts = move['parts']
+  move['letters'], move['params'] = letters, params  # what really happens (a random outcome has its own), for achievements
   info = battleInfo[discordID]
   turns = params.get('turns', 1)
 
@@ -576,6 +608,10 @@ def resolveMove(discordID, move, letters, params, chosenTarget):
     # R Homestuck's Rules for thee (enemyTurn does the skipping)
     info['skipEnemyTurn'] = True
     parts.append("the enemies lose their next turn")
+  if params.get('cleanseSelf'):
+    # the Giclops Head's Eye Cleanse
+    cleanse(discordID, side, actor)
+    parts.append("cleared all debuffs on self ✨")
   if params.get('cleanseTeam'):
     # Rose's Lessons in Showmanship
     team = aliveUnits(discordID, side)
@@ -892,6 +928,7 @@ def hostileMove(discordID, move, letters, params, chosenTarget):
   # SR Binktop's Antivirus Shield and taunting enemies (Addonshield's Draw Attack) take single target attacks for their teammates
   if 'B' not in letters:
     targets = [defenderFor(discordID, foeSide, target, parts) for target in targets]
+  move['targets'] = list(targets)
 
   if params.get('repeatDamage'):
     repeatDamage(discordID, side, parts)  # SSR Steven's Reopen Old Wounds
@@ -901,6 +938,7 @@ def hostileMove(discordID, move, letters, params, chosenTarget):
   if full:
     removeEffect(discordID, full)
     parts.append(f"missed {groupName(discordID, foeSide, targets)} ({full['name']} 🧱)")
+    move.setdefault('missed', []).extend((target, 1, 0) for target in targets)
     return
 
   # Option I: HIYAAAHHH! turns its stacks into extra damage (this is the "extra parameter" for Option A)
@@ -944,13 +982,15 @@ def hostileMove(discordID, move, letters, params, chosenTarget):
       # "eachHit" (the Courtyard Droll's Bull Penis Cane): every hit has its own chance to land
       eachHit = params.get('eachHit')
       attackCheck = accEvaCheck(discordID, side, actor, target, dict(params, **eachHit[hit % len(eachHit)]) if eachHit else params)
-      if attackCheck == 1:
-        parts.append(f"missed {targetName}")
+      if attackCheck:
+        parts.append(f"missed {targetName}" if attackCheck == 1 else f"{targetName} evaded")
         missed = True
-        continue
-      if attackCheck == 2:
-        parts.append(f"{targetName} evaded")
-        missed = True
+        # achievements: the misses, and the damage the team's evaded attacks would have done (Missed me ;))
+        would = computeDamage(discordID, side, actor, foeSide, target, params, bonus, flatBonus)[0] if attackCheck == 2 and side == 'players' and 'A' in letters else 0
+        move.setdefault('missed', []).append((target, attackCheck, would))
+        dodge = item_helper.dodged(discordID, foeSide, target) if attackCheck == 2 else ""  # the Agent Badge
+        if dodge:
+          parts.append(dodge)
         continue
 
     if 'A' in letters:
@@ -989,9 +1029,13 @@ def hostileMove(discordID, move, letters, params, chosenTarget):
       guards = [effect for effect in getEffects(discordID, foeSide, target) if effect.get('breakCounter')]  # SSR Hazi's Barriers (hitBacks)
       thorns = next((effect for effect in getEffects(discordID, foeSide, target) if effect.get('reflectPercent')), None)  # SSR AJ's Thorns
       notes = []
+      before = {effect['name'] for effect in getEffects(discordID, foeSide, target)}  # achievements: what was on it if it goes down
       dealt = dealDamage(discordID, foeSide, target, damage, notes=notes)
       totalDealt += dealt
       recordDamage(discordID, side, target, dealt)
+      move.setdefault('landed', []).append((target, damage))
+      if not isAlive(discordID, foeSide, target):
+        move.setdefault('kills', []).append((target, before))
       parts.append(f"{note}hit {targetName} for {damage}{extra}{crit}{noteText(notes)}")
       if markedAttacker:
         parts.append(f"**{displayName(discordID, side, actor)}** got a Doom Mark")
@@ -1010,7 +1054,10 @@ def hostileMove(discordID, move, letters, params, chosenTarget):
       if riposte:
         hurt = computeDamage(discordID, foeSide, target, side, actor, {"percentMaxHP": riposte['ripostePercent']},
                              flatBonus=riposte['riposteFlat'])[0]
-        parts.append(f"{targetName} ripostes! 🤺 **{displayName(discordID, side, actor)}** took {dealDamage(discordID, side, actor, hurt)}")
+        took = dealDamage(discordID, side, actor, hurt)
+        if side == 'players':
+          info['track']['riposteTaken'] += took  # achievements (Flesh wound)
+        parts.append(f"{targetName} ripostes! 🤺 **{displayName(discordID, side, actor)}** took {took}")
       # SSR Hazi: the enemy that hit him holds a Grudge, and Rage / a broken Barrier hit back once this move is in the log (optionChecks)
       grudge = holdGrudge(discordID, foeSide, target, side, actor)
       if grudge:
@@ -1061,7 +1108,7 @@ def hostileMove(discordID, move, letters, params, chosenTarget):
     if lingering:
       # "maxStacks" (the Hegemonic Brute's Unforeseen Bite): no more of it on someone who already has that many stacks
       stacks = sum(1 for effect in getEffects(discordID, foeSide, target) if effect['kind'] == 'dot' and effect['name'] == lingering['name'])
-      if isDebuffImmune(discordID, foeSide, target):
+      if isDebuffImmune(discordID, foeSide, target) or isImmuneTo(discordID, foeSide, target, lingering['name']):
         parts.append(f"{targetName} is immune to {lingering['name']}")
       elif lingering.get('maxStacks') and stacks >= lingering['maxStacks']:
         parts.append(f"{targetName} can't get more {lingering['name']}")
@@ -1229,6 +1276,8 @@ def accEvaCheck(discordID, side, attacker, target, params=None):
   # returns 1 of 3 things, 0 = Hit, 1 = Miss, 2 = Evade
   params = params or {}
   targetSide = otherSide(side)
+  if item_helper.allHitsLand(discordID):
+    return 0  # the Magic Cueball: every attack lands, the team's and the enemies'
   # "sureHit" moves, Rose (Foresight) and Motionless targets (Nihilism) always hit
   if params.get('sureHit') or battleStats[discordID][side][attacker].get('foresight') or any(effect.get('sureHitAgainst') for effect in getEffects(discordID, targetSide, target)):
     return 0
@@ -1538,8 +1587,14 @@ def applyStatChange(discordID, side, unit, source, stats, turns, kind, label=Non
   clampHP(discordID, side, unit)
   return True
 
+def isImmuneTo(discordID, side, unit, name):
+  # enemies that can't get a lingering effect at all (enemyImmunities in utils.py: the Ogre and the Lich can't Bleed)
+  return name in (battleStats[discordID][side][unit].get('immuneTo') or [])
+
 def addLingering(discordID, side, unit, lingering):
   # Option M: Burn / Bleed / Regeneration. Stackable ones get another copy with its own timer, others refresh
+  if isImmuneTo(discordID, side, unit, lingering['name']):
+    return
   if not lingering.get('stackable'):
     for effect in getEffects(discordID, side, unit):
       if effect['kind'] == 'dot' and effect['name'] == lingering['name']:
@@ -1654,7 +1709,18 @@ def attackStat(discordID, side, unit):
   return battleStats[discordID][side][unit]['attack'] * max(0, 1 + statModifier(discordID, side, unit, 'BB') / 100)
 
 def evasionStat(discordID, side, unit):
-  return battleStats[discordID][side][unit]['evasion'] + statModifier(discordID, side, unit, 'EE')
+  return baseEvasion(discordID, side, unit) + statModifier(discordID, side, unit, 'EE')
+
+def baseEvasion(discordID, side, unit):
+  # the unit's EVA before buffs / debuffs. The Giclops Head's (enemyEvasionFollows in utils.py) is the % of HP the Body has left,
+  # only the minimum below "below" % (or when there is no Body standing)
+  stats = battleStats[discordID][side][unit]
+  follow = stats.get('evasionFollows')
+  if not follow:
+    return stats['evasion']
+  leader = next((other for other in aliveUnits(discordID, side) if (battleStats[discordID][side][other].get('kind') or enemyKind(other)) == follow['follows']), None)
+  percent = battleStats[discordID][side][leader]['ehp'] / maxHP(discordID, side, leader) * 100 if leader else 0
+  return int(percent) if percent >= follow['below'] else follow['minimum']
 
 def damageTakenMultiplier(discordID, side, unit):
   # CC +30 = take 30% less damage, CC -25 = take 25% more
@@ -1710,6 +1776,10 @@ def dealDamage(discordID, side, unit, amount, chip=False, notes=None):
     cleanse(discordID, side, unit)
     stats['ehp'] = min(maxHP(discordID, side, unit), battleStats[discordID][side][saver]['chipRewind'])
     queueLog(discordID, f"⏪ **{displayName(discordID, side, saver)}** rewinds **{displayName(discordID, side, unit)}** back to {stats['ehp']} HP!")
+    battleInfo[discordID]['track']['rewound'].add(unit)  # achievements (I Don't Use Time Travel Anymore)
+  if side == 'players':
+    stats['tookThisTurn'] = stats.get('tookThisTurn', 0) + amount
+    item_helper.playerHurt(discordID, unit)  # the Hearts Candies and Timetables items
   if stats['ehp'] == 0:
     handleDefeat(discordID, side, unit)
   return full
@@ -1767,6 +1837,12 @@ def healUnit(discordID, side, unit, amount):
 
 def handleDefeat(discordID, side, unit):
   queueLog(discordID, f"💀 **{displayName(discordID, side, unit)}** was defeated!")
+  if side == 'players':
+    # achievements: which team member went down, in which round, and what did it (a move, Burn / Bleed, a blast, last words)
+    info = battleInfo[discordID]
+    cause = info.get('cause')
+    info['track']['deaths'].append({"unit": unit, "round": info['round'],
+                                    "cause": (cause['side'], cause['actor'], cause['ability']) if isinstance(cause, dict) else cause})
   if side == 'enemies':
     battleInfo[discordID]['fallen'].append(unit)
   martyr = next((effect for effect in getEffects(discordID, side, unit) if effect.get('explodePerMark')), None)
@@ -1790,6 +1866,8 @@ def handleDefeat(discordID, side, unit):
       stats['ehp'] = 0
       battleEffects[discordID] = [effect for effect in battleEffects[discordID] if not (effect['side'] == side and effect['unit'] == other)]
       queueLog(discordID, f"💨 **{displayName(discordID, side, other)}** vanishes!")
+  if side == 'players':
+    item_helper.playerDown(discordID, unit)  # the Hidden C4 item
 
 def afterMove(discordID):
   # everything that happens once a move is in the log (again if one of them caused another one)
@@ -1797,8 +1875,48 @@ def afterMove(discordID):
   while (info['blastsDue'] or info['rewindsDue'] or info['fallen']) and not info['result']:
     processBlasts(discordID)
     processRewinds(discordID)
+    processRevives(discordID)
     processLastWords(discordID)
   processSummons(discordID)
+  strengthInNumbers(discordID)
+
+def processRevives(discordID):
+  # the Lich (enemyRaisers in utils.py): while it stands, the allies that went down in this move come right back with a % of their max HP,
+  # and it skips its next turn (once, however many it raised). It can't raise itself
+  info, enemies = battleInfo[discordID], battleStats[discordID]['enemies']
+  raiser = next((unit for unit in aliveUnits(discordID, 'enemies') if enemies[unit].get('raises')), None)
+  raised = [unit for unit in info['fallen'] if raiser and unit != raiser and not enemies[unit].get('summoner')]
+  if not raised:
+    return
+  for unit in raised:
+    enemies[unit]['ehp'] = max(1, round(maxHP(discordID, 'enemies', unit) * enemies[raiser]['raises']['percentHP'] / 100))
+  info['fallen'] = [unit for unit in info['fallen'] if unit not in raised]
+  addStatus(discordID, 'enemies', raiser, "Raising the Dead", turns=1, addStacks=0, skipTurn=True, skipText=("💀", "is busy raising the dead"))
+  addLog(discordID, f"💀 **{displayName(discordID, 'enemies', raiser)}** raises " + ", ".join(
+    f"**{displayName(discordID, 'enemies', unit)}** ({enemies[unit]['ehp']} HP)" for unit in raised) + " back up! It skips its next turn")
+
+def strengthInNumbers(discordID):
+  # the Imp Gaggles (enemyPacks in utils.py): +"percent" % HP, ATK, DEF and EVA for every one of them standing (itself too), up to the max,
+  # always the max while a "maxedBy" enemy (the Lich) stands. Worked out again whenever that number changes, HP above the new max is gone
+  enemies = battleStats[discordID]['enemies']
+  standing = aliveUnits(discordID, 'enemies')
+  for kind, pack in enemyPacks.items():
+    members = [unit for unit in standing if enemies[unit].get('pack') == kind]
+    leader = any((enemies[unit].get('kind') or enemyKind(unit)) in pack.get('maxedBy', []) for unit in standing)
+    count = pack['max'] if leader else min(len(members), pack['max'])
+    for unit in members:
+      stats = enemies[unit]
+      status = findEffect(discordID, 'enemies', unit, pack['name'], 'status') or addStatus(discordID, 'enemies', unit, pack['name'], addStacks=0, stackLabel=True)
+      status['stacks'] = count
+      if stats.get('packCount') == count:
+        continue
+      base, boosted = stats['packBase'], pack.get('stats', ["hp", "attack", "defense", "evasion"])
+      grow = {stat: 1 + count * pack['percent'] / 100 if stat in boosted else 1 for stat in ("hp", "attack", "defense", "evasion")}
+      stats.update(attack=base['attack'] * grow['attack'], evasion=base['evasion'] * grow['evasion'], packCount=count,
+                   maxEhp=int(base['hp'] * grow['hp']) + int(base['defense'] * grow['defense'] * 1.2))  # an enemy's DEF is extra HP (enemyStats)
+      if stats.pop('packFresh', False):
+        stats['ehp'] = stats['maxEhp']  # the fight starts with them at their full HP
+      clampHP(discordID, 'enemies', unit)
 
 def processLastWords(discordID):
   # what Rose, Dave and Jade do when they are defeated (enemyLastWords in utils.py)
@@ -1811,9 +1929,12 @@ def processLastWords(discordID):
     parts, turns = [], last.get('turns')
     lasts = turnsText(turns) if turns else " for the rest of the battle"
     if last.get('percentMaxHP'):
-      for target in aliveUnits(discordID, 'players'):
+      standing, outer, info['cause'] = aliveUnits(discordID, 'players'), info['cause'], ("lastWords", unit)
+      for target in standing:
         damage = computeDamage(discordID, 'enemies', unit, 'players', target, {"percentMaxHP": last['percentMaxHP']})[0]
         parts.append(f"**{displayName(discordID, 'players', target)}** took {dealDamage(discordID, 'players', target, damage)}")
+      info['cause'] = outer
+      info['track']['lastWords'].append((unit, aliveUnits(discordID, 'players') == standing))  # achievements: nobody went down from it
       info['blownUp'] = not aliveUnits(discordID, 'players')  # like the Courtyard Droll's C4: taking everyone down with her is a defeat
     allies = aliveUnits(discordID, 'enemies') if last.get('buff') else []
     for ally in allies:
@@ -1837,13 +1958,15 @@ def processBlasts(discordID):
   info = battleInfo[discordID]
   while info['blastsDue'] and not info['result']:
     side, unit, blast = info['blastsDue'].pop(0)
-    if not isAlive(discordID, side, unit):
-      continue
-    hurt = []
+    if not isAlive(discordID, side, unit) and not blast.get('onDeath'):
+      continue  # (the Hidden C4 item goes off when the team member that has it goes down)
+    hurt, outer, info['cause'] = [], info['cause'], ("blast", unit)
+    info['track']['enemyBlast'] |= side == 'enemies'  # achievements (Expert Defuser)
     for targetSide in (otherSide(side), side):
       for target in aliveUnits(discordID, targetSide):
         damage = computeDamage(discordID, side, unit, targetSide, target, {"percentMaxHP": blast['percentMaxHP']})[0]
         hurt.append(f"**{displayName(discordID, targetSide, target)}** took {dealDamage(discordID, targetSide, target, damage)}")
+    info['cause'] = outer
     addLog(discordID, f"💣 **{displayName(discordID, side, unit)}** reveals a **{blast['name']}** and it blows up! 💥 {', '.join(hurt)}")
     info['blownUp'] = not aliveUnits(discordID, 'players')
 
@@ -1866,6 +1989,7 @@ def processRewinds(discordID):
     for unit in saved:
       enemies[unit]['ehp'] = min(maxHP(discordID, 'enemies', unit), enemies[rewinder]['chipRewind'])
     info['fallen'] = [unit for unit in info['fallen'] if unit not in saved]
+    info['track']['rewound'].update(saved)  # achievements (I Don't Use Time Travel Anymore)
     addLog(discordID, f"⏪ **{displayName(discordID, 'enemies', rewinder)}** uses **Rewind**! **{displayName(discordID, 'enemies', hurt)}** "
                       f"took {amount} damage, so all enemies heal {amount} HP and their debuffs are cleared"
                       + "".join(f", **{displayName(discordID, 'enemies', unit)}** is back with {enemies[unit]['ehp']} HP" for unit in saved))
@@ -1893,7 +2017,11 @@ def processSummons(discordID):
 
 def absorbedStats(absorbed):
   # the base ATK, DEF and EVA of the absorbed foes added together (Ultimate Weapon)
-  return [sum(enemyAttributes[foe][stat] for foe in absorbed) for stat in (1, 2, 4)]
+  return [sum(enemyAttributes[enemyKind(foe)][stat] for foe in absorbed) for stat in (1, 2, 4)]
+
+def enemyKind(enemy):
+  # the enemyAttributes / enemyAbilities name of an enemy: numbered copies ("Imp Gaggle2") are the same enemy as "Imp Gaggle"
+  return enemy if enemy in enemyAttributes else enemy.rstrip("0123456789")
 
 def foeNames(foes):
   return " & ".join(getDisplayNames([], foes)['enemies'].values())
@@ -1916,6 +2044,7 @@ def pressAbsorb(discordID):
   info, enemies = battleInfo[discordID], battleStats[discordID]['enemies']
   if not info['absorbed']:
     info['absorbed'] = [unit for unit in aliveUnits(discordID, 'enemies') if not enemies[unit].get('summoner')]
+    info['track']['absorbed'] = list(info['absorbed'])  # achievements (Unnecessary Force)
     for stats in enemies.values():
       stats['ehp'] = 0
     addLog(discordID, f"⚜️ Absorbed **{foeNames(info['absorbed'])}**!")
@@ -1923,15 +2052,35 @@ def pressAbsorb(discordID):
     return
   foes, info['absorbed'], info['released'] = info['absorbed'], [], True
   for unit, stats in enemies.items():
-    base = enemyStats(stats.get('kind', unit))
+    base = enemyStats(stats.get('kind') or enemyKind(unit))
     stats.update({stat: base[stat] for stat in ('attack', 'evasion', 'defense', 'maxEhp')})
+    if base.get('packBase'):
+      stats.update(packBase=base['packBase'], packCount=None)  # Strength in Numbers gets worked out again from the new base stats
     clampHP(discordID, 'enemies', unit)
   for foe, name in getDisplayNames([], foes)['enemies'].items():
     unit = f"Released {foe}"  # its own name could already be in this battle
-    enemies[unit] = dict(enemyStats(foe), kind=foe)
-    allAbilities[discordID]['enemies'][unit] = enemyAbilities[foe]
+    enemies[unit] = dict(enemyStats(enemyKind(foe)), kind=enemyKind(foe))
+    allAbilities[discordID]['enemies'][unit] = enemyAbilities[enemyKind(foe)]
     info['names']['enemies'][unit] = f"{name} (Released)"
   addLog(discordID, f"⚜️ Released **{foeNames(foes)}** into the fight!")
+  strengthInNumbers(discordID)
+
+def shuffleButton(discordID):
+  # the 3 in the Morning Dress's Shuffle button: True = it can be pressed, False = greyed out, None = it isn't equipped
+  return item_helper.shuffleButton(discordID)
+
+def pressShuffle(discordID):
+  # the 3 in the Morning Dress: once per battle the enemies get a new random turn order (nothing happens with fewer than 2 standing)
+  enemies, standing = battleStats[discordID]['enemies'], aliveUnits(discordID, 'enemies')
+  item = item_helper.useShuffle(discordID) if len(standing) >= 2 else None
+  if not item:
+    return
+  shuffled = list(enemies)
+  while [unit for unit in shuffled if unit in standing] == standing:  # until the order really is a different one
+    shuffled = random.sample(list(enemies), len(enemies))
+  battleStats[discordID]['enemies'] = {unit: enemies[unit] for unit in shuffled}  # enemyTurn goes through them in this order
+  addLog(discordID, f"{item_helper.icon(item)} **{item['name']}**: the enemies' new turn order is "
+                    + " > ".join(f"**{displayName(discordID, 'enemies', unit)}**" for unit in shuffled if unit in standing))
 
 def explodeDoomMarks(discordID, side, unit, perMark):
   foeSide = otherSide(side)
@@ -1994,6 +2143,8 @@ def abilityStatus(discordID, side, unit, abilityName):
     return False, f"{marks}/{params['requiresMarks']} marks"
   if 'moreDebuffsThan' in params and not any(debuffCount(discordID, side, ally) > params['moreDebuffsThan'] for ally in aliveUnits(discordID, side)):
     return False, "not enough debuffs"  # Rose's Lessons in Showmanship
+  if params.get('needsDebuff') and not debuffCount(discordID, side, unit):
+    return False, "no debuffs"  # the Giclops Head's Eye Cleanse
   if params.get('othersOnly') and not allyChoices(discordID, side, unit, params):
     return False, "no ally"  # SSR Casey: nobody else is standing, or they all have Refrain already
   return True, ""
@@ -2066,6 +2217,8 @@ def getBattleSummary(discordID):
 def describeEffects(discordID, side, unit):
   # Short text of everything on a unit, like "ATK+10% DEF+10% (3t), Taunt (1t), Bleed x2 (1t)"
   parts = []
+  if battleStats[discordID][side][unit].get('evasionFollows'):
+    parts.append(f"EVA {baseEvasion(discordID, side, unit)}")  # the Giclops Head: its EVA changes with the Body's HP
   lingering = {}
   for effect in getEffects(discordID, side, unit):
     turns = f" ({effect['turns']}t)" if effect.get('turns') else ""
@@ -2159,7 +2312,7 @@ def getAllAbilities(discordID, team, enemies):
   print("Getting abilities for players and enemies in battle of user", discordID)
   allAbilities = {
     "players": {team[i]: characterAbilities[team[i].lower()] for i in range(len(team))},
-    "enemies": {enemies[i]: enemyAbilities[enemies[i]] for i in range(len(enemies))}
+    "enemies": {enemies[i]: enemyAbilities[enemyKind(enemies[i])] for i in range(len(enemies))}
   }
   return allAbilities
   # return dictionary like this for when called by startBattle
@@ -2195,7 +2348,9 @@ def getStats(discordID, team, enemies, absorbed=()):
     allStats['players'][player].update(characterPassives.get(player.lower(), {}))  # SSR Hazi's Grudge (holdGrudge)
 
   for enemy in enemies:
-    allStats['enemies'][enemy] = enemyStats(enemy, absorbed)
+    allStats['enemies'][enemy] = enemyStats(enemyKind(enemy), absorbed)
+    if enemyKind(enemy) != enemy:
+      allStats['enemies'][enemy]['kind'] = enemyKind(enemy)  # a numbered copy ("Imp Gaggle2")
 
   return allStats
 
@@ -2235,6 +2390,18 @@ def enemyStats(enemy, absorbed=()):
     stats['negates'] = enemyNegates[enemy]  # Dave: negateAttack
   if enemy in enemyLastWords:
     stats['lastWords'] = enemyLastWords[enemy]  # Rose, Dave and Jade: processLastWords
+  if enemy in enemyRaisers:
+    stats['raises'] = enemyRaisers[enemy]  # the Lich: processRevives
+  if enemy in enemyImmunities:
+    stats['immuneTo'] = enemyImmunities[enemy]  # the Ogre and the Lich can't Bleed: isImmuneTo
+  if enemy in enemyTickResist:
+    stats['tickResist'] = enemyTickResist[enemy]  # the Giclops takes half from Burn / Bleed: endRound
+  if enemy in enemyEvasionFollows:
+    stats['evasionFollows'] = enemyEvasionFollows[enemy]  # the Giclops Head: baseEvasion
+  if enemy in enemyPacks:
+    # the Imp Gaggles: strengthInNumbers works their stats out from these (1x) every time the number of them standing changes
+    stats.update(pack=enemy, packBase={"attack": attack, "evasion": evasion, "hp": enemyAttributes[enemy][0], "defense": defense},
+                 packCount=None, packFresh=True)
   return stats
 
 def getDisplayNames(team, enemies):

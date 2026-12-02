@@ -17,6 +17,7 @@ from utils import *
 from banner_helper import loadBanners, findBanner, pickCharacter, getRarity, shortDescription, RARITY_ORDER
 from item_helper import loadItems, findItem, itemTitle, ownedItems, isUnequip, rollItemDrops, gristBonus, SHOP_IMAGE, MAX_STORE_ITEMS
 import daily_helper
+import achievement_helper
 
 load_dotenv("token.env")
 
@@ -671,6 +672,22 @@ async def inventory(ctx):
         if r_inventory:
             embed.add_field(name="R Characters:", value="\n".join([f"{characterTitles[char]}: {count}" for char, count in r_inventory.items()]), inline=False)
 
+        # skins bought in /shop premium, per card (the one that is on is marked), split over more fields if they don't fit in 1
+        on = equipped_skins(user_data)
+        lines = {}
+        for skin in skinList:
+            if skin_id(skin) in (user_data.get("skins") or []):
+                lines.setdefault(skin["char"], []).append(skin["name"] + (" (on)" if on.get(skin["char"]) is skin else ""))
+        field = ""
+        for card, names in lines.items():
+            line = f"{characterTitles.get(card, card)}: {', '.join(names)}"
+            if field and len(field) + len(line) + 1 > 1024:
+                embed.add_field(name="Skins:", value=field, inline=False)
+                field = ""
+            field += ("\n" if field else "") + line
+        if field:
+            embed.add_field(name="Skins:", value=field, inline=False)
+        embed.add_field(name="Boondollars:", value=str(user_data.get("boondollars", 0)), inline=False)
         embed.add_field(name="Rolls:", value=str(rolls), inline=False)
         embed.add_field(name="Points Needed for Next Roll:", value=str(10 - user_data.get("counter", 0)), inline=False)
 
@@ -857,14 +874,15 @@ async def banner_command(interaction: discord.Interaction, name: str = None):
 
 
 # ============================================================================
-# ITEMS: /item store, /item equip and /item show
+# ITEMS: /shop item, /item equip and /item show
 # ============================================================================
 # Players buy items with Grist and put 1 of them in their team's item slot, the item helps the whole team in battle
 # Saved on the player: "grist" (a number), "items" (names of the items they own, 1 of each), "equipped_item" (a name or None)
 # Players from before items existed don't have those fields yet, a missing field counts as 0 / nothing
 # Every /item reply is ephemeral: only the person who used the command sees it
 
-item_group = app_commands.Group(name="item", description="Buy, equip and look at items")
+item_group = app_commands.Group(name="item", description="Equip and look at items")
+shop_group = app_commands.Group(name="shop", description="Buy items with Grist (item) and skins with Boondollars (premium)")
 
 
 def itemStoreEmbed(user_data):
@@ -890,7 +908,7 @@ def itemStoreEmbed(user_data):
             break
         embed.add_field(name=name, value=value, inline=False)
     if os.path.exists(SHOP_IMAGE):
-        embed.set_image(url="attachment://shop.png")  # the picture itself gets attached in /item store
+        embed.set_image(url="attachment://shop.png")  # the picture itself gets attached in /shop item
     return embed
 
 
@@ -912,7 +930,7 @@ class ItemStoreView(discord.ui.View):
 
     def __init__(self, user_data):
         super().__init__(timeout=180)
-        self.store_interaction = None  # the /item store interaction, used to grey out the buttons when they time out
+        self.store_interaction = None  # the /shop item interaction, used to grey out the buttons when they time out
         self.show_buttons(user_data)
 
     def show_buttons(self, user_data):
@@ -992,7 +1010,7 @@ class ItemStoreView(discord.ui.View):
                 pass
 
 
-@item_group.command(name="store")
+@shop_group.command(name="item")
 async def item_store(interaction: discord.Interaction):
     """Buy items with Grist"""
     user_data = inventory_collection.find_one({"user_id": interaction.user.id})
@@ -1050,14 +1068,19 @@ async def item_equip(interaction: discord.Interaction, item: str):
     if not chosen:
         typed = discord.utils.escape_mentions(discord.utils.escape_markdown(item[:100]))
         yours = ", ".join(f"**{itemTitle(findItem(ITEMS, name))}**" for name in owned if findItem(ITEMS, name))
-        text = f"There's no item called **{typed}**. " + (f"Your items are: {yours}" if yours else "You don't own any items yet, buy one with **/item store**.")
+        text = f"There's no item called **{typed}**. " + (f"Your items are: {yours}" if yours else "You don't own any items yet, buy one with **/shop item**.")
         await interaction.response.send_message(text[:2000], ephemeral=True)
         return
     if chosen["name"] not in owned:
-        if chosen["in_store"]:
-            how = "Buy it with **/item store** first."
+        if chosen["effect"] == "grist_chest":
+            how = f"It opens as soon as it drops from **{chosen['drop_from']}**, so it can't be kept or equipped."
+        elif chosen["in_store"]:
+            how = "Buy it with **/shop item** first."
         elif chosen["drop_from"]:
             how = f"It can only be found by beating **{chosen['drop_from']}** in /battle."
+        elif any(achievement["reward"].get("item") == chosen["name"] for achievement in achievementList):
+            name = next(achievement["name"] for achievement in achievementList if achievement["reward"].get("item") == chosen["name"])
+            how = f"It's the reward for the **{name}** achievement (see /achievements)."
         else:
             how = "It can't be bought."
         await interaction.response.send_message(f"You don't own **{itemTitle(chosen)}** yet. {how}", ephemeral=True)
@@ -1091,7 +1114,7 @@ async def item_show(interaction: discord.Interaction):
     equipped = user_data.get("equipped_item")
     item = findItem(ITEMS, equipped)
     if not equipped:
-        await interaction.response.send_message("You don't have an item equipped. Buy one with **/item store**, then put it on your team with **/item equip**.", ephemeral=True)
+        await interaction.response.send_message("You don't have an item equipped. Buy one with **/shop item**, then put it on your team with **/item equip**.", ephemeral=True)
     elif not item:
         name = discord.utils.escape_mentions(discord.utils.escape_markdown(str(equipped)[:100]))
         await interaction.response.send_message(f"Your equipped item **{name}** isn't in the game anymore, so it does nothing. Pick another one with **/item equip**.", ephemeral=True)
@@ -1291,6 +1314,9 @@ async def recycle(ctx: discord.Interaction, character: app_commands.Choice[str],
                 await send(content=f"Character **{char_title}** does not exist!")
                 return
 
+            # SSRs give Boondollars too (ssrRecycleBoondollars in utils.py), on top of their rolls
+            boondollars = ssrRecycleBoondollars * amount if (char_dev_name in ssrChar or char_dev_name in specialChar) else 0
+
             # Calculate rolls to add
             # rolls to add must be integer never float
             current_points = user_data.get("counter", 0)
@@ -1299,6 +1325,8 @@ async def recycle(ctx: discord.Interaction, character: app_commands.Choice[str],
 
             # embed awaiting user confirmation by button click yes or no to recycle or not
             embed = discord.Embed(title=f"Would you like to recycle {char_title} x {amount}? ", color=0x3f48cc)
+            if boondollars:
+                embed.description = f"You'll also get **{boondollars}** Boondollars."
             await send(embed=embed, view=View())
             prompt = await ctx.original_response()
 
@@ -1328,7 +1356,8 @@ async def recycle(ctx: discord.Interaction, character: app_commands.Choice[str],
                         {
                             "$inc": {
                                 f"inventory.{char_dev_name}": -amount,
-                                "rolls": rolls_gain
+                                "rolls": rolls_gain,
+                                **({"boondollars": boondollars} if boondollars else {})
                             },
                             "$set": {
                                 "counter": new_counter
@@ -1353,6 +1382,8 @@ async def recycle(ctx: discord.Interaction, character: app_commands.Choice[str],
 
                   #  if rolls_to_add == 0:
                     embed = discord.Embed(title=f"Recycled **{char_title} x{amount}**. Your total rolls is **{updated_user_data.get('rolls', 0)}** rolls.", color=0x3f48cc)
+                    if boondollars:
+                        embed.description = f"💎 +**{boondollars}** Boondollars (you have **{updated_user_data.get('boondollars', 0)}** now)"
                     embed.set_image(url=otherImages["recycle_gif"])
                     await ctx.followup.send(embed=embed, ephemeral=True)
                 else:  # no_button pressed
@@ -1574,6 +1605,9 @@ teamSlotGroundPositions = [
     (440, 340),  # Index 3 (Slot 4 in /viewteam) - Up
 ]
 
+battle_skins = {}  # user id: {card: skin} they had on when their battle started (/skin equip), the battle picture uses them
+
+
 def draw_battle_screen(user_id, scene_base, enemy_sprites, team, summoned=(), knocked_out=()):
     """The battle picture: the background (scene_base), the starting enemies (enemy_sprites = [(who, picture, spot)]),
     then the summoned enemies that are still standing (Garry's Mod's Addonshields, in their summonSpots from utils.py),
@@ -1582,9 +1616,10 @@ def draw_battle_screen(user_id, scene_base, enemy_sprites, team, summoned=(), kn
     image = scene_base.copy()
     background_size = image.size
 
-    # the starting enemies that are still standing
+    # the starting enemies that are still standing (an enemy drawn as part of another one, the Giclops Head, goes when that one goes)
+    drawn_with = {who: anchor for group in enemyGroups.values() for who, anchor in group.get("drawnWith", {}).items()}
     for who, picture, spot in enemy_sprites:
-        if who not in knocked_out:
+        if who not in knocked_out and drawn_with.get(who) not in knocked_out:
             enemy_image = Image.open(picture)
             image.paste(enemy_image, spot, enemy_image)
 
@@ -1604,10 +1639,11 @@ def draw_battle_screen(user_id, scene_base, enemy_sprites, team, summoned=(), kn
     # Reverse order so slot 1 (index 0) is pasted last and appears on top
     for i, char_name in reversed(list(enumerate(team))):
         if char_name in characterImages and char_name not in knocked_out:
-            char_image_path = characterImages[char_name]
+            skin = battle_skins.get(user_id, {}).get(char_name)  # the skin they put on with /skin equip
+            char_image_path = skin["image"] if skin and os.path.exists(skin["image"]) else characterImages[char_name]
             if os.path.exists(char_image_path):
                 char_image = Image.open(char_image_path)
-                char_position = calculate_character_position(char_name, i, background_size)
+                char_position = calculate_character_position(char_name, i, background_size, skin if char_image_path != characterImages[char_name] else None)
                 image.paste(char_image, char_position, char_image)
 
     # save the combined image to a new file
@@ -1617,7 +1653,7 @@ def draw_battle_screen(user_id, scene_base, enemy_sprites, team, summoned=(), kn
     return combined_image_path
 
 
-def calculate_character_position(char_name, slot_index, background_size):
+def calculate_character_position(char_name, slot_index, background_size, skin=None):
     """
     Calculate the paste position for a character based on their feet position.
 
@@ -1632,10 +1668,13 @@ def calculate_character_position(char_name, slot_index, background_size):
     # Get the target ground position for this slot
     target_x, target_y = teamSlotGroundPositions[slot_index]
 
-    # Get the character's feet position within their sprite
+    # Get the character's feet position within their sprite (an equipped skin has its own picture, and its own feet if its size is different)
     # If not defined, calculate default position from the image
-    if char_name not in characterFeet:
-        char_image_path = characterImages.get(char_name)
+    image_path = skin["image"] if skin else characterImages.get(char_name)
+    if skin and skin.get("feet"):
+        feet_x, feet_y = skin["feet"]
+    elif char_name not in characterFeet:
+        char_image_path = image_path
         if char_image_path and os.path.exists(char_image_path):
             char_img = Image.open(char_image_path)
             char_width, char_height = char_img.size
@@ -1656,7 +1695,7 @@ def calculate_character_position(char_name, slot_index, background_size):
     paste_y += floating_offset
 
     # Prevent cutoff on the edges
-    char_image_path = characterImages.get(char_name)
+    char_image_path = image_path
     if char_image_path and os.path.exists(char_image_path):
         char_img = Image.open(char_image_path)
         char_width, char_height = char_img.size
@@ -1816,6 +1855,12 @@ class BattleView(discord.ui.View):
             absorb = discord.ui.Button(label=absorb_state[0], style=discord.ButtonStyle.secondary, disabled=not absorb_state[1], row=4)
             absorb.callback = self.absorb_pressed(self.layout)
             self.add_item(absorb)
+        # Shuffle Enemies, only there with the 3 in the Morning Dress (once per battle)
+        shuffle_state = shuffleButton(self.user_id)
+        if shuffle_state is not None:
+            shuffle = discord.ui.Button(label="Shuffle Enemies", style=discord.ButtonStyle.secondary, disabled=not shuffle_state, row=4)
+            shuffle.callback = self.shuffle_pressed(self.layout)
+            self.add_item(shuffle)
 
     async def check_press(self, interaction: discord.Interaction, layout=None):
         """Only the person battling can press the buttons, and only the newest ones."""
@@ -1878,13 +1923,22 @@ class BattleView(discord.ui.View):
             # Release: the foes stand in front of the enemies of this fight
             released = []
             for foe in foes:
-                picture = {"Ruffian1": "RuffianBack", "Ruffian2": "RuffianFront"}.get(foe, foe)
-                x, y = next((group["spots"][foe] for group in enemyGroups.values() if foe in group["spots"]), enemySpots.get(picture, (0, 0)))
+                picture = {"Ruffian1": "RuffianBack", "Ruffian2": "RuffianFront"}.get(foe, enemyKind(foe))
+                x, y = next((group["spots"][foe] for group in enemyGroups.values() if foe in group.get("spots", {})), enemySpots.get(picture, (0, 0)))
                 released.append((f"Released {foe}", enemyImages[picture], (x + RELEASED_SHIFT, y)))
             self.scene = (self.scene[0], self.scene[1] + released, self.scene[2])
             self.drawn_scene = None  # so it gets drawn again
             self.show_ability_buttons()
             await interaction.response.edit_message(embed=build_battle_embed(self.user_id, self.enemy_name), view=self, **self.redraw_scene())
+        return callback
+
+    def shuffle_pressed(self, layout):
+        async def callback(interaction: discord.Interaction):
+            if not await self.check_press(interaction, layout):
+                return
+            pressShuffle(self.user_id)
+            self.show_ability_buttons()
+            await interaction.response.edit_message(embed=build_battle_embed(self.user_id, self.enemy_name), view=self)
         return callback
 
     async def retreat_pressed(self, interaction: discord.Interaction):
@@ -1938,6 +1992,7 @@ class BattleView(discord.ui.View):
         bonus, bonus_item = gristBonus(self.user_id, self.grist_reward)
         stolen = stolenGrist(self.user_id)  # the Conquistador's Loot & Pillage, also asked before the battle is thrown away
         absorbed = absorbedFoes(self.user_id)  # the Ultimate Weapon, this too
+        record = achievement_helper.snapshot(self.user_id)  # what happened in the battle, for achievements (this too)
         if battleExists(self.user_id):
             endBattle(self.user_id, BATTLE_END_REASONS[ending])
         # set in mongodb battle over (and add the Grist in the same update when they won)
@@ -1946,7 +2001,7 @@ class BattleView(discord.ui.View):
         if ending == "victory" and self.grist_reward:
             update["$inc"] = {"grist": self.grist_reward + bonus}
             note_text = f" (+{bonus} from **{itemTitle(bonus_item)}**)" if bonus else ""
-            reward_text = f"\n💰 You got **{self.grist_reward + bonus}** Grist{note_text}! Spend it in **/item store**."
+            reward_text = f"\n💰 You got **{self.grist_reward + bonus}** Grist{note_text}! Spend it in **/shop item**."
         # the Conquistador's Loot & Pillage: beating him gets all the looted Grist back, otherwise it is gone (never below 0 Grist)
         if stolen and ending == "victory":
             reward_text += f"\n💰 You took back the **{stolen}** Grist **{self.enemy_kind}** looted!"
@@ -1966,14 +2021,22 @@ class BattleView(discord.ui.View):
             update
         )
         # items that can drop from this enemy (their drop_from), only given if they don't own it yet (1 of each item)
+        drops = []
         if ending == "victory":
             for dropped in rollItemDrops(self.enemy_kind):
+                drops.append(dropped["name"])
+                if dropped["effect"] == "grist_chest":  # the Stolen Grist Cache: the Grist inside goes straight to the player, every time
+                    inventory_collection.update_one({"user_id": self.user_id}, {"$inc": {"grist": int(dropped["amount"])}})
+                    reward_text += f"\n🎁 **{self.enemy_kind}** dropped the **{itemTitle(dropped)}**! It had **{int(dropped['amount'])}** Grist inside."
+                    continue
                 got = inventory_collection.update_one(
                     {"user_id": self.user_id, "items": {"$ne": dropped["name"]}},
                     {"$push": {"items": dropped["name"]}}
                 )
                 if got.modified_count:
                     reward_text += f"\n🎁 **{self.enemy_kind}** dropped **{itemTitle(dropped)}**! Put it on your team with **/item equip**."
+        # achievements: the new ones this battle earned, and their rewards (achievement_helper.py)
+        reward_text += achievement_helper.award(inventory_collection, self.user_id, record, ending, drops)
         for item in self.children:
             item.disabled = True
         self.stop()
@@ -2078,7 +2141,26 @@ async def battle(interaction: discord.Interaction, categories: app_commands.Choi
     enemyList = []
     enemy_sprites = []
 
-    if enemy in enemyGroups:
+    if enemy in enemyGroups and enemyGroups[enemy].get("random"):
+        # a new line-up every fight (Sweep): every position rolls which enemy it is, copies of the same one get numbered
+        group = enemyGroups[enemy]
+        kinds = []
+        for options in group["random"]:
+            roll, total = random.random(), 0
+            kinds.append(next((kind for kind, chance in options if roll < (total := total + chance)), options[-1][0]))
+        numbers = Counter()
+        for kind in kinds:
+            numbers[kind] += 1
+            enemyList.append(f"{kind}{numbers[kind]}" if kinds.count(kind) > 1 else kind)
+        # where they stand: the others have their own spot, the Imp Gaggles take the free imp spots (the furthest right one first)
+        formation = group["formation"]
+        blocked = {spot for kind in kinds for spot in formation["blocks"].get(kind, [])}
+        free = [spot for spot in formation["impOrder"] if spot not in blocked]
+        placed = {}
+        for name, kind in reversed(list(zip(enemyList, kinds))):
+            placed[kind if kind in formation["spots"] else (free.pop(0) if free else formation["impOrder"][-1])] = (name, kind)
+        enemy_sprites += [(placed[spot][0], enemyImages[placed[spot][1]], xy) for spot, xy in formation["spots"].items() if spot in placed]
+    elif enemy in enemyGroups:
         # several different enemies at once (Heroes of Legend)
         enemyList += enemyGroups[enemy]["enemies"]
         enemy_sprites += [(name, enemyImages[name], spot) for name, spot in enemyGroups[enemy]["spots"].items()]
@@ -2107,10 +2189,11 @@ async def battle(interaction: discord.Interaction, categories: app_commands.Choi
     # the background is kept on its own, so the enemies, the enemies summoned later (Garry's Mod's Addonshields) and the
     # team can be drawn on top of it again whenever someone goes down or comes back (draw_battle_screen)
     scene_base = background_image.copy()
+    battle_skins[interaction.user.id] = equipped_skins(user_data)  # skins are locked in when the battle starts
     combined_image_path = draw_battle_screen(interaction.user.id, scene_base, enemy_sprites, team)
 
     # battle.py sets up the turn order, hp and abilities for this user's battle (plus the equipped item's bonuses)
-    startBattle(interaction.user.id, team, enemyList, user_data.get("equipped_item"), user_data.get("absorbed", []))
+    startBattle(interaction.user.id, team, enemyList, user_data.get("equipped_item"), user_data.get("absorbed", []), enemy)
     # set inbattle in mongodb
     inventory_collection.update_one(
         {"user_id": interaction.user.id},
@@ -2123,6 +2206,8 @@ async def battle(interaction: discord.Interaction, categories: app_commands.Choi
     if reward_name not in gristRewards:
         print(f"No Grist reward for {reward_name!r} in gristRewards (utils.py), winning this battle gives 0 Grist")
     grist_reward = gristRewards.get(reward_name, 0)
+    if isinstance(grist_reward, dict):  # Sweep: the Grist of every enemy in the line-up, added up
+        grist_reward = sum(grist_reward.get(enemyKind(name), 0) for name in enemyList)
     battle_view = BattleView(interaction.user.id, enemy_title, grist_reward, enemy)
     battle_view.scene = (scene_base, enemy_sprites, team)  # for drawing the picture again when someone goes down or gets summoned
     battle_view.update_scene()  # someone can already be down before round 1 is shown (an item made the team skip turns)
@@ -2339,6 +2424,221 @@ async def trade(interaction: discord.Interaction, user: discord.User, char: str,
 
 
 # ============================================================================
+# /shop premium and /skin equip: skins for the characters, bought with Boondollars (skinList in utils.py)
+# ============================================================================
+def skin_id(skin):
+    return f"{skin['char']}:{skin['name']}"  # how a bought skin is saved in the player's "skins" list
+
+
+def skin_title(skin):
+    return f"{characterTitles.get(skin['char'], skin['char'])} - {skin['name']}"
+
+
+def equipped_skins(user_data):
+    """{card: skin} for the skins the player has on (only ones they bought that still exist), the battle picture uses these."""
+    owned = set((user_data or {}).get("skins") or [])
+    on = (user_data or {}).get("equipped_skins") or {}
+    return {skin["char"]: skin for skin in skinList if on.get(skin["char"]) == skin["name"] and skin_id(skin) in owned}
+
+
+class SkinShopView(discord.ui.View):
+    """/shop premium: 1 skin per page. ◀ and ▶ go through them (round and round), Purchase buys the one on the page."""
+
+    def __init__(self, user_id):
+        super().__init__(timeout=600)
+        self.user_id, self.page = user_id, 0
+        self.shop_interaction = None  # to grey out the buttons when they time out
+
+    def page_message(self, note=""):
+        """The embed and picture of the skin on this page (the player's Boondollars are read fresh every time)."""
+        user_data = inventory_collection.find_one({"user_id": self.user_id}) or {}
+        skin = skinList[self.page]
+        owned = skin_id(skin) in (user_data.get("skins") or [])
+        status = ("\n✅ You own this skin" + (", and it's on." if equipped_skins(user_data).get(skin["char"]) is skin else ". Put it on with **/skin equip**.")
+                  if owned else "")
+        embed = discord.Embed(title=skin_title(skin), color=0x3f48cc,
+                              description=f"💎 **{skin['price']}** Boondollars\nYou have **{user_data.get('boondollars', 0)}** Boondollars.{status}{note}")
+        embed.set_footer(text=f"Skin {self.page + 1}/{len(skinList)}")
+        self.purchase.label = "Owned" if owned else f"Purchase ({skin['price']} Boondollars)"
+        self.purchase.disabled = owned
+        files = []
+        if os.path.exists(skin["image"]):
+            # the skin on a grey background (pictureBackground in utils.py), so its black lines don't vanish into Discord's dark background
+            sprite = Image.open(skin["image"]).convert("RGBA")
+            picture = Image.new("RGBA", (sprite.width + 32, sprite.height + 32), (*pictureBackground, 255))
+            picture.paste(sprite, (16, 16), sprite)
+            buffer = io.BytesIO()
+            picture.save(buffer, "PNG")
+            buffer.seek(0)
+            embed.set_image(url="attachment://skin.png")
+            files = [discord.File(buffer, filename="skin.png")]
+        return embed, files
+
+    async def show(self, interaction, note=""):
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message("This isn't your shop! Use **/shop premium** to open yours.", ephemeral=True)
+            return
+        embed, files = self.page_message(note)
+        await interaction.response.edit_message(embed=embed, attachments=files, view=self)
+
+    @discord.ui.button(label="◀", style=discord.ButtonStyle.secondary)
+    async def previous_skin(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if interaction.user.id == self.user_id:
+            self.page = (self.page - 1) % len(skinList)
+        await self.show(interaction)
+
+    @discord.ui.button(label="Purchase", style=discord.ButtonStyle.success)
+    async def purchase(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if interaction.user.id != self.user_id:
+            await self.show(interaction)
+            return
+        skin = skinList[self.page]
+        # only if they have enough Boondollars and don't own it yet (checked by MongoDB in the same step, so pressing twice can't buy it twice)
+        bought = inventory_collection.update_one(
+            {"user_id": self.user_id, "boondollars": {"$gte": skin["price"]}, "skins": {"$ne": skin_id(skin)}},
+            {"$inc": {"boondollars": -skin["price"]}, "$push": {"skins": skin_id(skin)}})
+        if bought.modified_count:
+            note = f"\n\n🛍️ Bought **{skin_title(skin)}**! Put it on with **/skin equip**."
+        else:
+            have = (inventory_collection.find_one({"user_id": self.user_id}) or {}).get("boondollars", 0)
+            note = f"\n\n❌ You need **{skin['price'] - have}** more Boondollars for this one." if have < skin["price"] else ""
+        await self.show(interaction, note)
+
+    @discord.ui.button(label="▶", style=discord.ButtonStyle.secondary)
+    async def next_skin(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if interaction.user.id == self.user_id:
+            self.page = (self.page + 1) % len(skinList)
+        await self.show(interaction)
+
+    async def on_timeout(self):
+        for child in self.children:
+            child.disabled = True
+        if self.shop_interaction:
+            try:
+                await self.shop_interaction.edit_original_response(view=self)
+            except discord.HTTPException:
+                pass
+
+
+@shop_group.command(name="premium")
+async def shop_premium(interaction: discord.Interaction):
+    """Buy skins for your characters with Boondollars"""
+    if not inventory_collection.find_one({"user_id": interaction.user.id}):
+        await interaction.response.send_message(f"{interaction.user.mention} No inventory data found. Please contact an Admin immediately.", ephemeral=True)
+        return
+    if not skinList:
+        await interaction.response.send_message("There are no skins for sale right now.", ephemeral=True)
+        return
+    view = SkinShopView(interaction.user.id)
+    embed, files = view.page_message()
+    await interaction.response.send_message(embed=embed, files=files, view=view, ephemeral=True)
+    view.shop_interaction = interaction
+
+
+bot.tree.add_command(shop_group)
+skin_group = app_commands.Group(name="skin", description="Put the skins you bought on your characters")
+
+
+async def skin_type_autocomplete(interaction: discord.Interaction, current: str):
+    """type in /skin equip: the cards of the character picked in char that have skins."""
+    typed = current.strip().lower()
+    cards = character_groups.get(interaction.namespace.char, all_characters)
+    return [app_commands.Choice(name=characterTitles[card], value=card) for card in cards
+            if any(skin["char"] == card for skin in skinList) and typed in characterTitles[card].lower()][:25]
+
+
+async def skin_name_autocomplete(interaction: discord.Interaction, current: str):
+    """skin in /skin equip: the skins of the card picked in type (the player's own first), and Default to take it off."""
+    user_data = inventory_collection.find_one({"user_id": interaction.user.id}) or {}
+    card = find_character(getattr(interaction.namespace, "type", None) or "")
+    owned, on = set(user_data.get("skins") or []), equipped_skins(user_data)
+    typed = current.strip().lower()
+    choices = []
+    for skin in sorted((skin for skin in skinList if skin["char"] == card), key=lambda skin: skin_id(skin) not in owned):
+        if typed in skin["name"].lower():
+            note = " (on)" if on.get(card) is skin else "" if skin_id(skin) in owned else f" (not bought, {skin['price']} Boondollars)"
+            choices.append(app_commands.Choice(name=skin["name"] + note, value=skin["name"]))
+    if typed in "default (no skin)":
+        choices.append(app_commands.Choice(name="Default (no skin)", value="default"))
+    return choices[:25]
+
+
+@skin_group.command(name="equip")
+@app_commands.rename(char_type="type")
+@app_commands.describe(char="Which character", char_type="Which of their cards", skin="Which skin (Default takes it off)")
+@app_commands.choices(char=character_group_choices)
+@app_commands.autocomplete(char_type=skin_type_autocomplete, skin=skin_name_autocomplete)
+async def skin_equip(interaction: discord.Interaction, char: app_commands.Choice[str], char_type: str, skin: str):
+    """Put a skin you bought on one of your characters (it shows in your battles)"""
+    user_data = inventory_collection.find_one({"user_id": interaction.user.id})
+    if not user_data:
+        await interaction.response.send_message(f"{interaction.user.mention} No inventory data found. Please contact an Admin immediately.", ephemeral=True)
+        return
+    shown = lambda text: discord.utils.escape_mentions(discord.utils.escape_markdown(text.strip()[:100]))
+    card = next((card for card in character_groups[char.value] if char_type.strip().lower() in (card, characterTitles[card].lower())), None)
+    if not card:
+        await interaction.response.send_message(f"**{shown(char_type)}** is not one of **{char.name}'s** cards! Pick one from the **type** menu.", ephemeral=True)
+        return
+    if skin.strip().lower() in ("default", "default (no skin)"):
+        inventory_collection.update_one({"user_id": interaction.user.id}, {"$unset": {f"equipped_skins.{card}": ""}})
+        await interaction.response.send_message(f"**{characterTitles[card]}** is back to their normal look.", ephemeral=True)
+        return
+    skins = [option for option in skinList if option["char"] == card]
+    chosen = next((option for option in skins if option["name"].lower() == skin.strip().lower()), None)
+    if not chosen:
+        names = ", ".join(f"**{option['name']}**" for option in skins)
+        await interaction.response.send_message(f"**{characterTitles[card]}** has no skin called **{shown(skin)}**. "
+                                                + (f"Their skins: {names}" if names else "They don't have any skins."), ephemeral=True)
+        return
+    if skin_id(chosen) not in (user_data.get("skins") or []):
+        await interaction.response.send_message(f"You don't own **{skin_title(chosen)}** yet. Buy it in **/shop premium** for {chosen['price']} Boondollars.", ephemeral=True)
+        return
+    inventory_collection.update_one({"user_id": interaction.user.id}, {"$set": {f"equipped_skins.{card}": chosen["name"]}})
+    await interaction.response.send_message(f"**{characterTitles[card]}** is wearing **{chosen['name']}** now. You'll see it in your battles.", ephemeral=True)
+
+
+bot.tree.add_command(skin_group)
+
+
+# ============================================================================
+# /achievements (achievementList in utils.py, achievement_helper.py checks them when every battle ends)
+# ============================================================================
+class AchievementPages(discord.ui.View):
+    """The pages of /achievements, the Next Page button goes to the next one (and back to the first after the last)."""
+
+    def __init__(self, user_id, user_data):
+        super().__init__(timeout=600)
+        self.user_id, self.user_data, self.page = user_id, user_data, 0
+        self.pages = achievement_helper.pages(user_data)
+        self.next_page.disabled = len(self.pages) < 2
+
+    def embed(self):
+        have = len(set(self.user_data.get("achievements") or []) & set(achievement_helper.ACHIEVEMENTS))
+        embed = discord.Embed(title=f"🏆 Achievements ({have}/{len(achievementList)})", description=self.pages[self.page], color=0x3f48cc)
+        embed.set_footer(text=f"Page {self.page + 1}/{len(self.pages)} • Boondollars: {self.user_data.get('boondollars', 0)}")
+        return embed
+
+    @discord.ui.button(label="Next Page ▶", style=discord.ButtonStyle.primary)
+    async def next_page(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message("These aren't your achievements! Use /achievements to see yours.", ephemeral=True)
+            return
+        self.page = (self.page + 1) % len(self.pages)
+        await interaction.response.edit_message(embed=self.embed(), view=self)
+
+
+@bot.tree.command(name="achievements")
+async def achievements_command(interaction: discord.Interaction):
+    """See every achievement, the ones you have, their rewards and your Boondollars"""
+    user_data = inventory_collection.find_one({"user_id": interaction.user.id})
+    if not user_data:
+        await interaction.response.send_message(f"{interaction.user.mention} No inventory data found. Please contact an Admin immediately.")
+        return
+    view = AchievementPages(interaction.user.id, user_data)
+    await interaction.response.send_message(embed=view.embed(), view=view)
+
+
+# ============================================================================
 # /index: the bestiary (indexEntries in utils.py)
 # ============================================================================
 def index_sources(entry):
@@ -2433,9 +2733,9 @@ def emblem_picture(emblem_ids):
         return None
     gap, width, height = 10, max(p.width for p in pictures), max(p.height for p in pictures)
     columns, rows = min(EMBLEMS_PER_ROW, len(pictures)), -(-len(pictures) // EMBLEMS_PER_ROW)
-    sheet = Image.new("RGBA", (columns * (width + gap) - gap, rows * (height + gap) - gap), (0, 0, 0, 0))  # see-through
+    sheet = Image.new("RGBA", (columns * (width + gap) + gap, rows * (height + gap) + gap), (*pictureBackground, 255))  # grey (utils.py)
     for n, picture in enumerate(pictures):
-        sheet.paste(picture, ((n % EMBLEMS_PER_ROW) * (width + gap), (n // EMBLEMS_PER_ROW) * (height + gap)), picture)
+        sheet.paste(picture, (gap + (n % EMBLEMS_PER_ROW) * (width + gap), gap + (n // EMBLEMS_PER_ROW) * (height + gap)), picture)
     buffer = io.BytesIO()
     sheet.save(buffer, "PNG")
     buffer.seek(0)

@@ -65,7 +65,8 @@ backgrounds = {
     "purple2": "./graphics/battle/purple2.png",
     "garrysmod": "./graphics/battle/garrysmodbackground.png",
     "dersiteroyalty": "./graphics/battle/dersiteroyaltybackground.png",
-    "barrier": "./graphics/battle/barrier.png"
+    "barrier": "./graphics/battle/barrier.png",
+    "underling": "./graphics/battle/underlingbackground.png"
 }
 # /battle uses purple2, unless the enemy has its own background here
 DEFAULT_BACKGROUND = "purple2"
@@ -78,6 +79,8 @@ enemyBackgrounds = {
     "Dave": "barrier",
     "Jade": "barrier",
     "Heroes of Legend": "barrier",
+    "Sweep": "underling",
+    "Giclops": "underling",
 }
 
 characterImages ={
@@ -126,7 +129,13 @@ enemyImages = {
     "Rose": "./graphics/battle/rose.png",
     "Dave": "./graphics/battle/dave.png",
     "Jade": "./graphics/battle/jade.png",
-    "Cheegsprite": "./graphics/battle/cheegsprite.png"
+    "Cheegsprite": "./graphics/battle/cheegsprite.png",
+    "Imp Gaggle": "./graphics/battle/impgaggle.png",
+    "Ogre": "./graphics/battle/ogre.png",
+    "Basilisk": "./graphics/battle/basilisk.png",
+    "Lich": "./graphics/battle/lich.png",
+    "Giclops Body": "./graphics/battle/giclopsbody.png",   # both are as big as the battle screen, already lined up with each other
+    "Giclops Head": "./graphics/battle/giclopshead.png"
 }
 
 # Character Banner GIFs
@@ -140,10 +149,13 @@ otherImages = {
 }
 
 NO_OWN_PNG = "./graphics/broke.png"
+# the grey behind the emblems in /profile view and the skins in /shop premium (red, green, blue), so black lines don't vanish into
+# Discord's dark background
+pictureBackground = (85, 85, 92)
 
 # Achievement emblems, shown at the bottom of /profile view at the size they were made. A player has the ones whose id is in their
-# "emblems" list in MongoDB (the inventory collection, like "emblems": ["spanishgold", "heavylifter"]). Nothing gives them out yet,
-# add them by hand. "name" = what /profile shows, "image" = the PNG
+# "emblems" list in MongoDB (the inventory collection, like "emblems": ["spanishgold", "heavylifter"]). Achievements give them out
+# (an "emblem" reward in achievementList), they can be added by hand too. "name" = what /profile shows, "image" = the PNG
 achievementEmblems = {
     "beyondcanon": {"name": "Beyond Canon", "image": "./graphics/emblems/beyondcanon.png"},
     "closetedfurry": {"name": "Closeted Furry", "image": "./graphics/emblems/closetedfurry.png"},
@@ -152,6 +164,164 @@ achievementEmblems = {
     "insulttoinjury": {"name": "Insult to Injury", "image": "./graphics/emblems/insulttoinjury.png"},
     "spanishgold": {"name": "Spanish Gold", "image": "./graphics/emblems/spanishgold.png"},
 }
+
+# Achievements (/achievements shows them in this order, a new "section" starts a new heading). The bot checks every battle and
+# gives each one the first time its condition happens (achievement_helper.py has the checks, by "id": a new achievement needs a
+# check there too). "reward" = what it gives once: "boondollars", "grist", "item" (an item from MongoDB) and/or "emblem" (from
+# achievementEmblems). Leave the reward empty ({}) for none. Saved on the player: "achievements" (the ids they got),
+# "boondollars" and "achievement_progress" (the counts of the ones that take many battles)
+# Skins sold in /shop premium for Boondollars, in the order the shop shows them (1 per page). "char" = the card it is for, "name" = the
+# skin's name (/skin equip shows it), "price" = Boondollars, "image" = its battle sprite (graphics/battle/skins). "feet" = where its feet
+# are in the picture (like characterFeet in main.py), only needed when it isn't the same size as the card's normal sprite.
+# Saved on the player: "skins" (the ones they bought, like "r_trey:Monochromatic") and "equipped_skins" (like {"r_trey": "Monochromatic"})
+skinList = [
+    {"char": "r_trey", "name": "Monochromatic", "price": 10, "image": "./graphics/battle/skins/rtremono.png"},
+    {"char": "r_abraize", "name": "Monochromatic", "price": 10, "image": "./graphics/battle/skins/rabraizemono.png"},
+    {"char": "r_freeman", "name": "Monochromatic", "price": 10, "image": "./graphics/battle/skins/rfreemanmono.png", "feet": (46, 237)},
+    {"char": "r_stephen", "name": "Monochromatic", "price": 10, "image": "./graphics/battle/skins/rstephenmono.png"},
+    {"char": "r_noah", "name": "Monochromatic", "price": 10, "image": "./graphics/battle/skins/rnoahmono.png"},
+    {"char": "r_homestuck", "name": "Monochromatic", "price": 10, "image": "./graphics/battle/skins/rhomestuckmono.png"},
+    {"char": "r_trey", "name": "Original Shirt", "price": 15, "image": "./graphics/battle/skins/rtrealternativeshirt.png"},
+    {"char": "r_jaiden", "name": "Alastor Tee", "price": 15, "image": "./graphics/battle/skins/rjaidenalastor.png", "feet": (48, 227)},
+    {"char": "r_freeman", "name": "Hair Down", "price": 15, "image": "./graphics/battle/skins/rfreemanhairdown.png", "feet": (46, 241)},
+    {"char": "r_homestuck", "name": "Casual Clothes", "price": 15, "image": "./graphics/battle/skins/rhomestuckcasual.png"},
+    {"char": "sr_freeman", "name": "Monochromatic", "price": 25, "image": "./graphics/battle/skins/srfreemanmono.png"},
+    {"char": "sr_homestuck", "name": "Monochromatic", "price": 25, "image": "./graphics/battle/skins/srhomestuckmono.png"},
+    {"char": "sr_abraize", "name": "Monochromatic", "price": 25, "image": "./graphics/battle/skins/srabraizemono.png"},
+    {"char": "sr_trey", "name": "Monochromatic", "price": 25, "image": "./graphics/battle/skins/srtreymono.png"},
+    {"char": "sr_stephen", "name": "Weapons Dealer", "price": 35, "image": "./graphics/battle/skins/srstephengoffice.png"},
+    {"char": "sr_homestuck", "name": "Casual Clothes", "price": 35, "image": "./graphics/battle/skins/srhomestuckcasual.png", "feet": (99, 228)},
+    {"char": "sr_homestuck", "name": "Talent Jacket", "price": 35, "image": "./graphics/battle/skins/srhomestuckdangan.png", "feet": (99, 228)},
+    {"char": "ssr_abraize", "name": "Monochromatic", "price": 50, "image": "./graphics/battle/skins/ssrabraizemono.png"},
+    {"char": "ssr_scottie", "name": "Monochromatic", "price": 50, "image": "./graphics/battle/skins/ssrscottiemono.png", "feet": (55, 283)},
+    {"char": "ssr_trey", "name": "Monochromatic", "price": 50, "image": "./graphics/battle/skins/ssrtreymono.png"},
+    {"char": "ssr_trey", "name": "Original Outfit", "price": 75, "image": "./graphics/battle/skins/ssrtreyogcolor.png"},
+    {"char": "ssr_abraize", "name": "Original Outfit", "price": 75, "image": "./graphics/battle/skins/ssrabraizeogcolor.png"},
+]
+
+achievementList = [
+    # Ruffian
+    {"id": "slap_fight", "section": "Ruffian", "name": "Slap Fight!!!",
+     "condition": "Beat a ruffian with a single R character and only use its basic attack.", "reward": {"boondollars": 2}},
+    {"id": "overkill", "section": "Ruffian", "name": "Overkill",
+     "condition": "Deal 1000+ damage in a single attack against a ruffian.", "reward": {"boondollars": 10}},
+    {"id": "are_you_fr", "section": "Ruffian", "name": "Are you fr",
+     "condition": "Bring a full team of SSRs to the ruffian fight.", "reward": {"boondollars": 1}},
+    {"id": "make_a_wish", "section": "Ruffian", "name": "Make a Wish",
+     "condition": "Have 5 different debuffs on a ruffian at once.", "reward": {"item": "Milk Bottle"}},
+    {"id": "speedblitz", "section": "Ruffian", "name": "Speedblitz",
+     "condition": "Defeat the ruffian before it can get its turn off.", "reward": {"boondollars": 1}},
+    {"id": "lie_down", "section": "Ruffian", "name": "Lie down and take it",
+     "condition": "Lose to a ruffian.", "reward": {}},
+    # Agent
+    {"id": "ultra_instinct", "section": "Agent", "name": "Ultra Instinct",
+     "condition": "Dodge an agent's attacks for 5 rounds in a row.", "reward": {"boondollars": 5}},
+    {"id": "missed_me", "section": "Agent", "name": "Missed me ;)",
+     "condition": "Have the agent dodge an attack that would have done 200+ damage.", "reward": {"item": "Agent Badge"}},
+    {"id": "no_fair", "section": "Agent", "name": "No Fair!",
+     "condition": "Reduce the agent's evasion by any amount.", "reward": {"boondollars": 1}},
+    {"id": "fairs", "section": "Agent", "name": "Fairs",
+     "condition": "Defeat the agent with the Agent Knife equipped.", "reward": {"boondollars": 3}},
+    {"id": "citizens_arrest", "section": "Agent", "name": "Citizens Arrest",
+     "condition": "Defeat the agent with 4 R characters.", "reward": {"boondollars": 3}},
+    # Spearman
+    {"id": "frotting", "section": "Spearman", "name": "Frotting",
+     "condition": "Defeat the spearman with the 3rd character on your team while Dersite Longman's Spear is equipped.", "reward": {"boondollars": 5}},
+    {"id": "duck", "section": "Spearman", "name": "DUCK!!!!",
+     "condition": "Have your entire team avoid the spearman's Swipe.", "reward": {"boondollars": 3}},
+    {"id": "tameshigiri", "section": "Spearman", "name": "Tameshigirinodes",
+     "condition": "Have your entire team be defeated by the spearman's Swipe.", "reward": {"boondollars": 3}},
+    {"id": "spear_ranged", "section": "Spearman", "name": "Spear to a ranged fight",
+     "condition": "Defeat the spearman with a ranged attack.", "reward": {"boondollars": 3}},
+    {"id": "decimation", "section": "Spearman", "name": "Decimation^3",
+     "condition": "Defeat 1000 spearmen.", "reward": {"boondollars": 10, "item": "Battle Worn Spear"}, "goal": 1000},
+    # Grunt
+    {"id": "blow_for_blow", "section": "Grunt", "name": "Blow for Blow",
+     "condition": "Defeat a grunt with one character and only using punches.", "reward": {"boondollars": 3}},
+    {"id": "bigger_they_are", "section": "Grunt", "name": "The bigger they are…",
+     "condition": "Defeat a grunt without missing a single attack.", "reward": {"boondollars": 1}},
+    {"id": "bloodletting", "section": "Grunt", "name": "Bloodletting",
+     "condition": "Make a grunt take 125+ damage from Bleed.", "reward": {"boondollars": 3}},
+    {"id": "whack_a_mole", "section": "Grunt", "name": "Whack-a-Mole",
+     "condition": "Have a grunt's Slam land on only 1 out of 4 of your team.", "reward": {"boondollars": 3}},
+    {"id": "davids_goliath", "section": "Grunt", "name": "Davids vs Goliath",
+     "condition": "Defeat a grunt with no item and only 2 R characters.", "reward": {"boondollars": 10, "item": "Underdogs Belt"}},
+    # Teniente
+    {"id": "fancy_duel", "section": "Teniente", "name": "Fancy a duel?",
+     "condition": "Defeat the teniente with no item, 1 character, and while Code of Honour is active.", "reward": {"boondollars": 10, "item": "Dueling Sword"}},
+    {"id": "flesh_wound", "section": "Teniente", "name": "Flesh wound",
+     "condition": "Take 500+ damage in one battle from Riposte.", "reward": {"boondollars": 5}},
+    {"id": "staring_contest", "section": "Teniente", "name": "Staring Contest",
+     "condition": "Have your entire team skip their turn while Riposte is active.", "reward": {"boondollars": 1}},
+    {"id": "right_here_bra", "section": "Teniente", "name": "I'm right here bra!",
+     "condition": "Use a taunt move while the teniente's Code of Honour is on that same character.", "reward": {"boondollars": 1}},
+    {"id": "last_laugh", "section": "Teniente", "name": "Last Laugh",
+     "condition": "Defeat the teniente with a move that does 500+ damage while Riposte is active.", "reward": {"boondollars": 10}},
+    # Conquistador
+    {"id": "all_bark", "section": "Conquistador", "name": "All bark no bite",
+     "condition": "Defeat the conquistador right after he uses Battle Cry.", "reward": {"grist": 75}},
+    {"id": "spanish_gold", "section": "Conquistador", "name": "Spanish gold",
+     "condition": "Obtain the conquistador's Stolen Grist Cache (a 1% drop when you beat him).", "reward": {"item": "Dersite Noble's Pendant", "emblem": "spanishgold"}},
+    {"id": "colonized", "section": "Conquistador", "name": "Colonized",
+     "condition": "Have 40 Grist stolen from you by the conquistador.", "reward": {}},
+    {"id": "close_call", "section": "Conquistador", "name": "Close Call",
+     "condition": "Defeat the conquistador and gain back 30 Grist.", "reward": {"boondollars": 5}},
+    # Jack Noir
+    {"id": "free_eats", "section": "Jack Noir", "name": "Free eats",
+     "condition": "Fight Jack with the Milk Bottle equipped.", "reward": {"boondollars": 1}},
+    {"id": "paint_red", "section": "Jack Noir", "name": "Paint the town red",
+     "condition": "Have Bleed on every member of your team and Jack at the same time.", "reward": {"boondollars": 5}},
+    {"id": "trophy_binge", "section": "Jack Noir", "name": "Trophy Binge",
+     "condition": "Get Knife Noir as a reward from beating Jack.", "reward": {}},
+    {"id": "sovereign_slayer", "section": "Jack Noir", "name": "Sovereign Slayer",
+     "condition": "Lose to Jack Noir as a full team of SSRs.", "reward": {"boondollars": 5}},
+    {"id": "not_a_pleasure", "section": "Jack Noir", "name": "It hasn't been a pleasure.",
+     "condition": "Beat Jack Noir 100 times in a day.", "reward": {"boondollars": 10, "emblem": "hasntbeenapleasure"}, "goal": 100},
+    # Draconian Dignitary
+    {"id": "ascend", "section": "Draconian Dignitary", "name": "Ascend more casually.",
+     "condition": None, "reward": {}},  # no condition yet, nobody can get it
+    {"id": "canon_death", "section": "Draconian Dignitary", "name": "Canon Death",
+     "condition": "Kill the Draconian Dignitary in one turn, dealing more than 75% of his HP in it.", "reward": {"boondollars": 3}},
+    {"id": "moirail", "section": "Draconian Dignitary", "name": "Moirail",
+     "condition": "Beat the Dignitary with Knife Noir equipped.", "reward": {"item": "Diamonds Candies"}},
+    {"id": "prized_troubleshooter", "section": "Draconian Dignitary", "name": "Prized Troubleshooter",
+     "condition": "Lose to the Dignitary within 5 turns on a team with no R characters.", "reward": {"boondollars": 5}},
+    {"id": "closeted_furry", "section": "Draconian Dignitary", "name": "Closeted Furry",
+     "condition": "Beat the Draconian Dignitary with the Bag of Purina Treats equipped.", "reward": {"boondollars": 5, "emblem": "closetedfurry"}},
+    # Hegemonic Brute
+    {"id": "passionate", "section": "Hegemonic Brute", "name": "Passionate",
+     "condition": "Beat the Hegemonic Brute using only basic attacks and buffs.", "reward": {"item": "Hearts Candies"}},
+    {"id": "mangrit", "section": "Hegemonic Brute", "name": "Overwhelmed by Mangrit",
+     "condition": "Have a character on your team get a higher ATK than the Hegemonic Brute.", "reward": {"boondollars": 10}},
+    {"id": "surprisingly_sneaky", "section": "Hegemonic Brute", "name": "Surprisingly Sneaky",
+     "condition": "Have the Hegemonic Brute evade 3 of your attacks in one turn.", "reward": {"boondollars": 10}},
+    {"id": "headless", "section": "Hegemonic Brute", "name": "Headless",
+     "condition": "Evade all of the Hegemonic Brute's attacks for a turn.", "reward": {"boondollars": 5}},
+    {"id": "heavy_lifter", "section": "Hegemonic Brute", "name": "Heavy Lifter",
+     "condition": "Kill the Hegemonic Brute with any Max character.", "reward": {"emblem": "heavylifter"}},
+    # Courtyard Droll
+    {"id": "insult_injury", "section": "Courtyard Droll", "name": "Insult to Injury",
+     "condition": "Lose to the Bull Penis Cane.", "reward": {"emblem": "insulttoinjury"}},
+    {"id": "seal_approval", "section": "Courtyard Droll", "name": "Seal of Approval",
+     "condition": "Beat the Courtyard Droll with all R characters.", "reward": {"boondollars": 10}},
+    {"id": "expert_defuser", "section": "Courtyard Droll", "name": "Expert Defuser",
+     "condition": "Beat the Courtyard Droll before he explodes his Hidden C4.", "reward": {"item": "Hidden C4"}},
+    {"id": "happy_dance", "section": "Courtyard Droll", "name": "Happy Dance",
+     "condition": "Hit the Courtyard Droll after 2 or more Scampers in a row.", "reward": {"boondollars": 5}},
+    {"id": "unnecessary_force", "section": "Courtyard Droll", "name": "Unnecessary Force",
+     "condition": "Absorb the Courtyard Droll with the Ultimate Weapon.", "reward": {}},
+    # Heroes of Legend
+    {"id": "hero_of_legend", "section": "Heroes of Legend", "name": "Hero of Legend",
+     "condition": "Survive the Windy Thing (nobody on your team goes down from it).", "reward": {"boondollars": 5}},
+    {"id": "time_travel", "section": "Heroes of Legend", "name": "I Don't Use Time Travel Anymore",
+     "condition": "Make Dave save his whole team by rewinding them before their deaths.", "reward": {"item": "Timetables"}},
+    {"id": "knew_youd_say", "section": "Heroes of Legend", "name": "I Knew You'd Say That",
+     "condition": "Survive Rose's premonition (nobody on your team goes down that turn).", "reward": {"item": "Magic Cueball"}},
+    {"id": "doggy_girl", "section": "Heroes of Legend", "name": "The Strongest Doggy Girl in Paradox Space",
+     "condition": "Survive Jade's Doggysplosion (nobody on your team goes down from it).", "reward": {"item": "3 in the Morning Dress"}},
+    {"id": "beyond_canon", "section": "Heroes of Legend", "name": "Beyond Canon",
+     "condition": "Defeat the Heroes of Legend.", "reward": {"emblem": "beyondcanon"}},
+]
 
 R_ABRAIZE2_GIF = "https://media.discordapp.net/attachments/796742546910871562/1444044329583640748/R_ABRAIZE_PROD.gif?ex=692b4695&is=6929f515&hm=1ecc69064ddd0b38a7b3e9be1d13e2541c99e9e7c0948619b3d486e3ac440f06&=&width=678&height=438"
 SR_ABRAIZE_GIF = "https://media.discordapp.net/attachments/907662210619289600/1441575065413091500/SR_ABRAIZ.gif?ex=69414626&is=693ff4a6&hm=c51aa1cf7872069ee96e7365b27d288de2e9cb3d9780375137cebaf6d7196d89&=&width=813&height=524"
@@ -236,7 +406,19 @@ enemyAttributes = {
     "Rose": [875, 85, 65, 2, 10, 100, "Needlewand, Ranged basic attack", "Quill of Echidna, Ranged attack for 40 true damage, ignores the HP that comes from def", "Lessons in Showmanship, When 1 of her allies or herself has more than 4 different debuffs: clears all debuffs on all of them", "Passive: Premonition, Every 6 turns the party can't choose their moves, everyone uses their basic attack", "Passive: Foresight, Her attacks always land and she can't get acc debuffs", "Passive: When she is defeated, all party members get -100% acc for 1 turn"],
     "Dave": [1700, 140, 120, 2, 5, 90, "1/2Sword Swipe, Attack all party members and apply 1 stack of freeze for 2 turns (3 stacks = frozen, they skip their next turn)", "Record Scratch, +25% atk and def for himself and all his allies until the end of the next turn, and all their attacks land", "Passive: Rewind, If an ally takes more than 150 damage in 1 turn, he clears all debuffs and heals himself and all his allies for that much right away", "Passive: His allies can't die from Burn / Bleed or from a move that makes him Rewind while he is standing, he rewinds them to 150 HP instead", "Passive: Moves that deal 250 or more damage to an enemy are negated and whoever used it gets 1 stack of freeze", "Passive: When he is defeated, +50% def for all his allies and -50% def for all party members for 3 turns"],
     "Jade": [1200, 35, 40, 2, 8, 90, "Distort, Attack all party members for 50% of atk", "Sucker Punch, 15 damage to 1 party member, can't miss and stuns them for 1 turn", "Radioactive Spatial Rift, 3 stacks of bleed (-3% hp each) for all party members", "Spatial Shuffle, Every 3 turns: puts the party in a random order", "Passive: When she is defeated, a Doggysplosion deals 25% of max HP to all party members"],
-    "Cheegsprite": [1000000, 50, 50, 1, 5, 90, "Dialogue, 1 of his 10 lines at random every turn, they do nothing"]
+    "Cheegsprite": [1000000, 50, 50, 1, 5, 90, "Dialogue, 1 of his 10 lines at random every turn, they do nothing"],
+    # the Underlings (only in Sweep, enemyGroups)
+    "Imp Gaggle": [200, 20, 20, 1, 5, 85, "Scratch, Basic attack", "Passive: Strength in Numbers, +100% ATK, DEF and EVA for every Imp Gaggle standing (up to 4, always 4 while a Lich stands)"],
+    "Ogre": [1700, 50, 50, 1, 0, 90, "Slam, Rear up for 1 turn then smash all party members for full atk"],
+    "Basilisk": [850, 70, 30, 2, 15, 90, "Bite, Attack 1 party member and 2 stacks of Bleed", "Flame Breath, 2 stacks of Burn on all party members, ends his turn", "Tail Swipe, Attack all party members"],
+    "Lich": [3000, 12, 75, 1, 0, 90, "Claw, Attack 1 party member and Bleed", "Empower, Clears every debuff on the enemy team, then +50% to every stat for all of them for 3 turns",
+             "Passive: every Imp Gaggle has the full Strength in Numbers (4) while he stands", "Passive: his fallen allies come back with half their HP while he stands, and he skips his next turn each time"],
+    # the Giclops (only in the Giclops fight, enemyGroups): 2 enemies drawn as 1, beating either of them wins the fight
+    "Giclops Body": [7000, 120, 120, 2, 0, 90, "Tail Swipe, Attack all party members for 65% of atk", "Kick, Attack 1 party member for 65% of atk",
+                     "Slam, Rear up for 1 turn (only as his 2nd move of a turn) then smash all party members for full atk"],
+    "Giclops Head": [2000, 80, 80, 1, 100, 90, "Eye Cleanse, Clears every debuff on itself (only when it has one)",
+                     "Eye Beam, Atk as true damage (DEF doesn't help) to all party members, every other turn", "Roar, -20% DEF for all party members and +5% ACC for itself for 2 turns",
+                     "Passive: its EVA is the Body's % of HP (100 at full HP, 50 at half), only 5 below 15%"]
 }
 
 # Enemies that blow up the first time they drop below "belowHP" % of their max hp (the Courtyard Droll's Hidden C4): everyone on
@@ -289,6 +471,34 @@ enemyDeathBeams = {
 # inside it don't make the enemies stronger in this fight (they stay inside it). Every other item still works
 ultimateWeaponOff = ["Cheegsprite"]
 
+# Enemies that get stronger together (the Imp Gaggles' Strength in Numbers): +"percent" % to the "stats" ("hp", "attack", "defense",
+# "evasion") for every one of them standing (itself too, so 3 standing = +300%), up to "max" of them. While a "maxedBy" enemy stands (the Lich)
+# it is always the max. When one goes down the others lose it again. (An enemy's DEF is extra HP, DEF x 1.2, so more DEF = a bit more HP)
+enemyPacks = {
+    "Imp Gaggle": {"name": "Strength in Numbers", "percent": 100, "max": 4, "maxedBy": ["Lich"], "stats": ["attack", "defense", "evasion"]},
+}
+# Enemies that raise their fallen allies (the Lich): while it stands, every ally that goes down comes right back with "percentHP" % of its
+# max HP, and it skips its next turn (raising several at once is still 1 turn). It can't raise itself, so once it is down nobody comes back
+enemyRaisers = {
+    "Lich": {"percentHP": 50},
+}
+# Enemies that can't get some lingering effects at all ("Bleed", "Burn"): moves that would give them one still do the rest (the damage),
+# the battle log says they are immune
+enemyImmunities = {
+    "Ogre": ["Bleed"],
+    "Lich": ["Bleed"],
+}
+# Enemies that take less damage from Burn / Bleed every turn: {"Bleed": % less, "Burn": % less} (the Giclops takes half)
+enemyTickResist = {
+    "Giclops Body": {"Bleed": 50, "Burn": 50},
+    "Giclops Head": {"Bleed": 50, "Burn": 50},
+}
+# Enemies whose EVA follows another enemy's HP (the Giclops Head): its EVA is the % of HP "follows" has left (100 at full HP, 75 at 75%...),
+# but only "minimum" below "below" % (and when "follows" isn't there)
+enemyEvasionFollows = {
+    "Giclops Head": {"follows": "Giclops Body", "below": 15, "minimum": 5},
+}
+
 # Enemies that steal Grist (the Conquistador's Loot & Pillage): every party member that goes down while this enemy is standing
 # takes that much Grist from the player. Beating the battle gets all of it back, losing / retreating / timing out loses it
 enemyLoot = {
@@ -306,6 +516,31 @@ enemyGroups = {
         "goesFirst": True,
         "noItems": True,
     },
+    "Sweep": {
+        # a new line-up every fight: each position (1 = furthest left, 4 = furthest right) is 1 of these, [enemy, chance] (the chances of a
+        # position add up to 1). The same enemy more than once gets numbered (Imp Gaggle 1, Imp Gaggle 2...)
+        "random": [
+            [["Lich", 1 / 4], ["Imp Gaggle", 3 / 4]],
+            [["Basilisk", 1 / 3], ["Imp Gaggle", 2 / 3]],
+            [["Ogre", 1 / 2], ["Imp Gaggle", 1 / 2]],
+            [["Imp Gaggle", 1]],
+        ],
+        # where they stand (the top left corner of their picture), drawn in this order (the last one in front). The Imp Gaggles take the
+        # "impOrder" spots (the furthest right one first), but not the ones an Underling in the fight "blocks": without the others they
+        # stand in a diamond like the team, with the Lich in a triangle pointing right
+        "formation": {
+            "spots": {"Ogre": (10, 6), "Lich": (0, 66), "imp right": (220, 263), "imp top": (96, 204), "imp bottom": (115, 299),
+                      "imp left": (0, 255), "Basilisk": (0, 222)},
+            "impOrder": ["imp right", "imp top", "imp bottom", "imp left"],
+            "blocks": {"Basilisk": ["imp left"], "Lich": ["imp left"], "Ogre": ["imp top"]},
+        },
+    },
+    "Giclops": {
+        "enemies": ["Giclops Body", "Giclops Head"],
+        "spots": {"Giclops Body": (0, 0), "Giclops Head": (0, 0)},
+        "oneDownWins": True,                          # the fight is won as soon as either of them goes down
+        "drawnWith": {"Giclops Head": "Giclops Body"},  # the Head's picture goes away with the Body's (the Body stays if only the Head goes down)
+    },
 }
 
 # The /battle categories and the enemies in each one, in the order the menus show them
@@ -318,6 +553,7 @@ battleCategories = {
     # Garry's Mod is commented out (with his Event Characters category, it would be empty), so nobody can fight him right now
     # (everything about him is still here, take the # away to bring the fight back)
     # "Event Characters": ["Garry's Mod"],
+    "Underlings": ["Sweep", "Giclops"],
     "Training": ["Cheegsprite"],
 }
 
@@ -343,11 +579,11 @@ indexEntries = {
                           "description": "Violently irredeemable Dersite conquerors who carelessly slash, pillage, and destroy whatever is in their sight."},
     },
     "Underlings": {
-        "Imps": {"image": "./graphics/bestiary/imps.png", "description": "The lowest, smallest, and weakest of the Underlings. Strangely, they are rather polite, and will leave if asked nicely.", "stats": {"HP": None, "ATK": None, "DEF": None, "ACC": None, "EVA": None}},
-        "Ogre": {"image": "./graphics/bestiary/ogre.png", "description": "Massive, hulking underlings that violently crush whatever they see.", "stats": {"HP": None, "ATK": None, "DEF": None, "ACC": None, "EVA": None}},
-        "Basilisk": {"image": "./graphics/bestiary/basilisk.png", "description": "Slinking, dangerous underlings that bite with their sharp fangs and deliver a terrible fire-breathing attack.", "stats": {"HP": None, "ATK": None, "DEF": None, "ACC": None, "EVA": None}},
-        "Lich": {"image": "./graphics/bestiary/lich.png", "description": "Strong, magically gifted underling who supercharges all of their allies with their latent aspect-bound power.", "stats": {"HP": None, "ATK": None, "DEF": None, "ACC": None, "EVA": None}},
-        "Giclops": {"image": "./graphics/bestiary/giclops.png", "description": "A triumphantly huge underling with a terrifying frame and a large. singular eye that can cast it's own powerful moves.", "stats": {"HP": None, "ATK": None, "DEF": None, "ACC": None, "EVA": None}},
+        "Imps": {"image": "./graphics/bestiary/imps.png", "description": "The lowest, smallest, and weakest of the Underlings. Strangely, they are rather polite, and will leave if asked nicely.", "stats_from": "Imp Gaggle"},
+        "Ogre": {"image": "./graphics/bestiary/ogre.png", "description": "Massive, hulking underlings that violently crush whatever they see.", "stats_from": "Ogre"},
+        "Basilisk": {"image": "./graphics/bestiary/basilisk.png", "description": "Slinking, dangerous underlings that bite with their sharp fangs and deliver a terrible fire-breathing attack.", "stats_from": "Basilisk"},
+        "Lich": {"image": "./graphics/bestiary/lich.png", "description": "Strong, magically gifted underling who supercharges all of their allies with their latent aspect-bound power.", "stats_from": "Lich"},
+        "Giclops": {"image": "./graphics/bestiary/giclops.png", "description": "A triumphantly huge underling with a terrifying frame and a large. singular eye that can cast it's own powerful moves.", "stats_from": ["Giclops Body", "Giclops Head"]},
     },
     "Other": {
         "Garry's Mod": {"image": "./graphics/bestiary/garrysmod.png", "stats_from": "Garry's Mod",
@@ -359,7 +595,8 @@ indexEntries = {
 
 # Grist the player gets for WINNING a /battle (losing, retreating or timing out gives nothing)
 # The names are the /battle choices. "Ruffian" is when 1 ruffian shows up, "Ruffian x2" is when 2 show up
-# A new enemy needs a line here too, otherwise beating it gives 0 Grist
+# A new enemy needs a line here too, otherwise beating it gives 0 Grist. A fight with {enemy: Grist} (Sweep) gives the Grist of every
+# enemy in it added up
 gristRewards = {
     "Ruffian": 5,
     "Ruffian x2": 7,
@@ -375,11 +612,15 @@ gristRewards = {
     "Teniente": 18,
     "Conquistador": 22,
     "Cheegsprite": 0,
+    "Sweep": {"Imp Gaggle": 5, "Ogre": 15, "Basilisk": 20, "Lich": 35},  # for every one in the line-up, added up
+    "Giclops": 150,
 }
 
-# How much Grist 1 roll costs in /item store (a whole number above 0)
+# Boondollars for every SSR character recycled with /recycle (on top of its rolls)
+ssrRecycleBoondollars = 15
+# How much Grist 1 roll costs in /shop item (a whole number above 0)
 rollPrice = 15
-# The 10 rolls deal in /item store: how many rolls it gives and how much Grist it costs (whole numbers above 0)
+# The 10 rolls deal in /shop item: how many rolls it gives and how much Grist it costs (whole numbers above 0)
 rollBundleAmount = 10
 rollBundlePrice = 135
 # Only Get the 5 stats from here (abilities are defined in characterAbilities)
@@ -546,6 +787,9 @@ characterAttributes = {
 #   "shuffleTeam" = enemies only: the party's turn order gets randomized (Jade's Spatial Shuffle)
 #   "useWhenReady" = enemies only: never picked at random, it is the enemy's first move on every turn it can be used (John's Windy Thing)
 #   "flavor" = enemies only: the move does nothing, its name is the whole line in the battle log (Cheegsprite's lines)
+#   "onlyLast" = enemies only: the move can only be the last of the enemy's moves that turn (the Giclops Body's Slam is always his 2nd)
+#   "cleanseSelf" = clears every debuff (and Burn / Bleed) on the user (the Giclops Head's Eye Cleanse)
+#   "needsDebuff" = can only be used while the user has a debuff (Eye Cleanse)
 #   "cleanseTeam" = clears all debuffs (and Burn / Bleed) on the user's whole team (Rose's Lessons in Showmanship)
 #   "moreDebuffsThan" = can only be used while 1 member of the user's team has more different debuffs than that: every move that debuffed
 #            them counts as 1, and so do Burn and Bleed no matter how many stacks (Rose's Lessons in Showmanship)
@@ -949,6 +1193,37 @@ enemyAbilities = {
     "Radioactive Spatial Rift": ['B', 'M', {"lingering": {"name": "Burn", "percent": 3, "turns": 2, "stackable": True, "stacks": 3}}],
     # Ultimate: used on turn 3, 6, 9... the party goes in a new random order
     "Spatial Shuffle": ['H', {"shuffleTeam": True, "useWhenReady": True, "requiresRound": 2, "cooldown": 1}]
+  },
+  "Imp Gaggle": {  # only in Sweep (enemyGroups), Strength in Numbers is in enemyPacks
+    "Scratch": ['A', 'F']                                           # Flat Damage using Attack Stat
+  },
+  "Ogre": {  # only in Sweep
+    # the same move as the Hegemonic Brute's Smash: rears up (that ends his turn), then 100% of atk on every party member next turn
+    "Slam": ['A', 'B', {"windUp": "Rearing Up", "windUpText": "rears up", "releaseText": "smashes the ground"}]
+  },
+  "Basilisk": {  # only in Sweep
+    # 100% of atk to 1 party member and 2 stacks of Bleed (3% of max hp each, like Jack Noir's)
+    "Bite": ['A', 'F', 'M', {"lingering": {"name": "Bleed", "percent": 3, "turns": 1, "stackable": True, "stacks": 2}}],
+    # 2 stacks of Burn (3% of max hp each, for 2 turns) on every party member, it doesn't have to hit, and it ends his turn
+    "Flame Breath": ['B', 'M', {"lingering": {"name": "Burn", "percent": 3, "turns": 2, "stackable": True, "stacks": 2}, "endsTurn": True}],
+    "Tail Swipe": ['A', 'B']                                        # 100% of atk to every party member
+  },
+  "Lich": {  # only in Sweep, raising the fallen is in enemyRaisers and the full Strength in Numbers in enemyPacks
+    "Claw": ['A', 'F', 'M', {"lingering": {"name": "Bleed", "percent": 3, "turns": 1, "stackable": True}}],  # attack 1 party member + Bleed
+    # clears every debuff (and Burn / Bleed) on the whole enemy team, then +50% to every stat for all of them for 3 turns
+    "Empower": ['C', 'D', {"cleanseTeam": True, "buff": {"AA": 50, "BB": 50, "CC": 50, "DD": 50, "EE": 50}, "turns": 3}]
+  },
+  "Giclops Body": {  # only in the Giclops fight (enemyGroups)
+    "Tail Swipe": ['A', 'B', {"power": 65}],                       # 65% of atk to every party member
+    "Kick": ['A', 'F', {"power": 65}],                             # 65% of atk to 1 party member
+    # like the Hegemonic Brute's Smash: rears up (that ends his turn, and it can only be his 2nd move), then 100% of atk on every
+    # party member at the start of his next turn
+    "Slam": ['A', 'B', {"windUp": "Rearing Up", "windUpText": "rears up", "releaseText": "slams down", "onlyLast": True}]
+  },
+  "Giclops Head": {  # only in the Giclops fight, its EVA following the Body's HP is in enemyEvasionFollows
+    "Eye Cleanse": [{"cleanseSelf": True, "needsDebuff": True}],                     # clears every debuff on itself, only when it has one
+    "Eye Beam": ['A', 'B', 'H', {"trueDamage": True, "cooldown": 1}],               # atk as true damage to every party member, every other turn
+    "Roar": ['B', 'D', 'E', {"debuff": {"CC": 20}, "buff": {"DD": 5}, "turns": 2}]  # -20% def for every party member, +5% acc for itself
   },
   "Cheegsprite": {  # Training: 1 of these at random every turn, they do nothing (his Super Death Beam Laser is in enemyDeathBeams)
     "Cheegsprite's eyes cross a little": [{"flavor": True}],

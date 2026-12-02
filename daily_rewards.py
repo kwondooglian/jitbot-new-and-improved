@@ -13,7 +13,7 @@
 #   3. Look at the bot's console. If anything is wrong it prints a [DAILY WARNING] that says how to fix it.
 #
 #  WHAT A DAY CAN GIVE (use any of these inside a day's { })
-#   "grist"          Grist to spend in /item store.
+#   "grist"          Grist to spend in /shop item.
 #   "rolls"          Rolls to use with /roll.
 #   "character"      A character, using the short name from utils.py, like "sr_noah".
 #                    /daily only ever gives a player that character ONCE. Players who already own it,

@@ -3,7 +3,7 @@
 # =====================================================================================
 #
 #  Every item in the bot is written in this file.
-#  Players buy items with Grist in /item store, then put ONE of them in their team's item slot
+#  Players buy items with Grist in /shop item, then put ONE of them in their team's item slot
 #  with /item equip. The equipped item helps the whole team in every battle.
 #  You do NOT need to know how to code to add or change an item.
 #
@@ -17,7 +17,7 @@
 #   6. Save this file and restart the bot.
 #   7. Look at the bot's console. If anything is wrong it prints an [ITEM WARNING]
 #      that says which item has the problem and how to fix it.
-#   8. Run /item store in Discord to see your item.
+#   8. Run /shop item in Discord to see your item.
 #      (You do NOT need /syncapp for a new item, restarting the bot is enough.)
 #
 #  TO CHANGE AN ITEM: edit its block, save, restart the bot. Balancing an item only means changing its numbers.

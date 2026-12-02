@@ -10,7 +10,7 @@ import random
 from pymongo.errors import PyMongoError
 
 from banner_helper import closestMatch, BOT_FOLDER, IMAGE_TYPES, MAX_IMAGE_BYTES
-from utils import enemyAttributes, enemyGroups
+from utils import enemyAttributes, enemyGroups, rChar, srChar, ssrChar, specialChar, achievementList
 
 
 def isNumber(value):
@@ -35,7 +35,9 @@ OPTIONAL_FIELDS = ["price",                         # needed for every item that
                    "skip_turns",                    # a downside: the team skips its first few turns (Huawei Laptop)
                    "hide_hp",                       # a downside: nobody's HP can be seen during battles (Noah's Larpometer)
                    "max_stacks",                    # the most Bleed stacks 1 enemy can have from it at once (Knife Noir)
-                   "team_slot"]                     # only that member of the team gets the stats (Dersite Longman's Spear)
+                   "team_slot",                     # only that member of the team gets the stats (Dersite Longman's Spear)
+                   "rarity",                        # only the team members of that rarity get the stats (Underdogs Belt)
+                   "solo"]                          # true = the stats only work when there is 1 character on the team (Dueling Sword)
 
 # The /battle enemies an item can drop from ("Ruffian1" and "Ruffian2" are both "Ruffian")
 ENEMY_NAMES = sorted({enemy.rstrip("0123456789") for enemy in enemyAttributes} | set(enemyGroups))
@@ -52,6 +54,8 @@ NUMBER_RULES = {
     "multiplier": ("a number above 0", lambda value: isNumber(value) and value > 0, '"multiplier": 1.5'),
     "every": ("a whole number above 0", lambda value: isWholeNumber(value) and value >= 1, '"every": 5'),
     "percent": ("a number above 0", lambda value: isNumber(value) and value > 0, '"percent": 5'),
+    "below": ("a number above 0 and below 100", lambda value: isNumber(value) and 0 < value < 100, '"below": 50'),
+    "amount": ("a number above 0", lambda value: isNumber(value) and value > 0, '"amount": 150'),
 }
 WHOLE_NUMBERS = ["turns", "every"]
 
@@ -63,21 +67,34 @@ EFFECTS = {
     "crit_chance": {"stats": False, "numbers": ["chance", "multiplier"]},
     "periodic_heal": {"stats": False, "numbers": ["every", "percent"]},
     "basic_attack_bleed": {"stats": False, "numbers": ["percent", "turns"]},
-    "grist_bonus": {"stats": False, "numbers": ["percent"]},                # more Grist for winning (Noah's Larpometer)
+    "grist_bonus": {"stats": "optional", "numbers": ["percent"]},           # more Grist for winning (Noah's Larpometer), stats too if it has any (Dersite Noble's Pendant)
     "skip_enemy_turns": {"stats": False, "numbers": ["turns"]},             # the enemies skip their first turns (Samsung Camera)
     "delayed_stat_percent": {"stats": True, "numbers": ["turns"]},          # like stat_percent, but only after the first turns (Huawei Laptop)
     "basic_attack_damage": {"stats": False, "numbers": ["percent"]},        # basic attacks do more damage (Dersite Knuckledusters)
     "absorb": {"stats": False, "numbers": []},                              # the Absorb / Release button (Ultimate Weapon)
+    "temp_stat_percent": {"stats": True, "numbers": ["turns"]},             # like stat_percent, but only for the first turns (Battle Worn Spear)
+    "milk_start": {"stats": False, "numbers": ["percent", "turns"]},        # Regeneration + can't be debuffed for the first turns (Milk Bottle)
+    "dodge_eva": {"stats": False, "numbers": ["percent"]},                  # +EVA for every attack evaded, max_stacks times (Agent Badge)
+    "emergency_heal": {"stats": False, "numbers": ["percent", "below"]},    # once, the team heals when 1 of them drops below "below"% HP (Hearts Candies)
+    "death_blast": {"stats": False, "numbers": ["percent"]},                # the team member with the lowest max HP explodes when they go down (Hidden C4)
+    "big_hit_heal": {"stats": False, "numbers": ["amount"]},                # once, heals a team member who took more than "amount" in 1 turn (Timetables)
+    "sure_hits": {"stats": False, "numbers": []},                           # every attack lands, both teams (Magic Cueball)
+    "shuffle_enemies": {"stats": False, "numbers": []},                     # the Shuffle button, once per battle (3 in the Morning Dress)
+    "grist_chest": {"stats": False, "numbers": ["amount"]},                 # a drop that opens right away: +amount Grist, not kept, it can drop again (Stolen Grist Cache)
 }
 STAT_EFFECTS = [effect for effect, rules in EFFECTS.items() if rules["stats"]]
-PERCENT_EFFECTS = ["stat_percent", "delayed_stat_percent"]  # their hp and attack numbers are a %, not a flat amount
+PERCENT_EFFECTS = ["stat_percent", "delayed_stat_percent", "temp_stat_percent", "grist_bonus"]  # their hp and attack numbers are a %, not a flat amount
+TEMPORARY_EFFECTS = ["temp_stat_flat", "temp_stat_percent"]  # the bonus only lasts the first "turns" turns
+RARITIES = {"R": rChar, "SR": srChar, "SSR": ssrChar + specialChar}
+# items given by achievements (they aren't in the store and don't drop from anything, that is fine)
+ACHIEVEMENT_ITEMS = {achievement["reward"]["item"] for achievement in achievementList if achievement["reward"].get("item")}
 
 ALL_FIELDS = REQUIRED_FIELDS + OPTIONAL_FIELDS + list(STAT_FIELDS) + list(NUMBER_RULES)
 
 # /item equip uses these words to empty the item slot, so no item can be called one of them
 UNEQUIP_WORDS = ["unequip", "nothing", "none", "empty"]
 
-SHOP_IMAGE = os.path.join(BOT_FOLDER, "graphics", "shop.png")  # the picture in /item store
+SHOP_IMAGE = os.path.join(BOT_FOLDER, "graphics", "shop.png")  # the picture in /shop item
 MAX_STORE_ITEMS = 23  # Discord allows 25 buttons on 1 message, and 2 of them are the Buy a Roll and Buy 10 Rolls buttons
 
 _items = []  # the items that passed the checks (main.py and battle.py both use this list)
@@ -143,6 +160,46 @@ STARTING_ITEMS = [
      "description": "A weapon that never settles on one shape. It can swallow any foe whole, but nothing it swallows is ever really gone.",
      "emoji": "⚜️", "image": "graphics/items/ultimateweapon.gif",
      "effect": "absorb"},
+    # the achievement rewards (achievementList in utils.py), none of them are sold
+    {"name": "Milk Bottle", "in_store": False, "emoji": "🍼",
+     "description": "At the start of battle gain regen and debuff immunity until round 3.",
+     "effect": "milk_start", "percent": 5, "turns": 2},
+    {"name": "Agent Badge", "in_store": False, "emoji": "📛",
+     "description": "Adds +5% EVA for each successful dodge. Stacks up to 25%.",
+     "effect": "dodge_eva", "percent": 5, "max_stacks": 5},
+    {"name": "Battle Worn Spear", "in_store": False, "emoji": "⚔️",
+     "description": "30% ATK and ACC for the third member in your party until round 4.",
+     "effect": "temp_stat_percent", "attack": 30, "accuracy": 30, "turns": 3, "team_slot": 3},
+    {"name": "Underdogs Belt", "in_store": False, "emoji": "🥋",
+     "description": "Increases the stats of all R characters on your team by 25%.",
+     "effect": "stat_percent", "hp": 25, "attack": 25, "defense": 25, "evasion": 25, "accuracy": 25, "rarity": "R"},
+    {"name": "Dueling Sword", "in_store": False, "emoji": "🤺",
+     "description": "Grants 50% increased stats as long as there is only one character in your team.",
+     "effect": "stat_percent", "hp": 50, "attack": 50, "defense": 50, "evasion": 50, "accuracy": 50, "solo": True},
+    {"name": "Dersite Noble's Pendant", "in_store": False, "emoji": "📿",
+     "description": "Reduces party max HP by 50% but increases Grist gain by 20%.",
+     "effect": "grist_bonus", "percent": 20, "hp": -50},
+    {"name": "Diamonds Candies", "in_store": False, "emoji": "💎",
+     "description": "Lowers team ATK by 10%, increases team DEF by 10%.",
+     "effect": "stat_percent", "attack": -10, "defense": 10},
+    {"name": "Hearts Candies", "in_store": False, "emoji": "❤️",
+     "description": "A single 25% heal for the team.",
+     "effect": "emergency_heal", "percent": 25, "below": 50},
+    {"name": "Hidden C4", "in_store": False, "emoji": "💣",
+     "description": "Once your lowest HP character dies, they explode, dealing 25% max HP damage to all characters currently present on the field.",
+     "effect": "death_blast", "percent": 25},
+    {"name": "Timetables", "in_store": False, "emoji": "💿",
+     "description": "One time heal if any party member takes more than 150 damage in a turn.",
+     "effect": "big_hit_heal", "amount": 150},
+    {"name": "Magic Cueball", "in_store": False, "emoji": "🎱",
+     "description": "No attacks can miss on your or the enemy's team.",
+     "effect": "sure_hits"},
+    {"name": "Stolen Grist Cache", "in_store": False, "drop_from": "Conquistador", "drop_chance": 1, "emoji": "💰",
+     "description": "The Conquistador's chest of stolen Grist. Whoever beats him might find it, with 500 Grist inside.",
+     "effect": "grist_chest", "amount": 500},
+    {"name": "3 in the Morning Dress", "in_store": False, "emoji": "👗",
+     "description": "Gain the power to shuffle the enemy team order once during a match. If there is only 1 enemy, it does nothing.",
+     "effect": "shuffle_enemies"},
 ]
 
 
@@ -171,7 +228,7 @@ def loadItems(collection):
             say(f"The items collection was empty, so the {len(STARTING_ITEMS)} starting items were added to it.")
         typedItems = list(collection.find().sort("_id", 1))  # oldest first, so new items go at the end of the store
     except PyMongoError as error:
-        warn(f"Couldn't read the items from MongoDB, so /item store will be empty until the bot is restarted "
+        warn(f"Couldn't read the items from MongoDB, so /shop item will be empty until the bot is restarted "
              f"with MongoDB running. ({error})")
         return _items
 
@@ -184,10 +241,10 @@ def loadItems(collection):
         say(f"Loaded {len(_items)} item(s): " + ", ".join(item["name"] for item in _items))
         forSale = [item for item in _items if item["in_store"]]
         if len(forSale) > MAX_STORE_ITEMS:
-            warn(f"There are {len(forSale)} items in the store, but /item store can only show {MAX_STORE_ITEMS} buttons. "
+            warn(f"There are {len(forSale)} items in the store, but /shop item can only show {MAX_STORE_ITEMS} buttons. "
                  f"Only the {MAX_STORE_ITEMS} that were added first can be bought.")
     else:
-        warn("No items were loaded, so /item store will be empty until the items collection in MongoDB is fixed.")
+        warn("No items were loaded, so /shop item will be empty until the items collection in MongoDB is fixed.")
     return _items
 
 
@@ -263,18 +320,30 @@ def checkItem(typed):
                 continue
             if stat in item["stats"]:
                 warn(f'{where}: {stat} is in this item twice, only the first one counts.')
-            elif not isNumber(value) or value < 0:
-                warn(f'{where}: {field} has to be a number of 0 or more, like "{field}": 5, so it was ignored.' + typeHint(value))
+            elif not isNumber(value):
+                warn(f'{where}: {field} has to be a number (below 0 lowers the stat), like "{field}": 5, so it was ignored.' + typeHint(value))
+            elif stat == "hp" and value <= -100 and effect in PERCENT_EFFECTS:
+                warn(f'{where}: {field} can\'t take away 100% or more of the max HP, so it was ignored.')
             elif value:
                 item["stats"][stat] = value
-        if not item["stats"]:
-            return skip(f'the "{effect}" effect needs at least one stat number above 0, like "attack": 5')
+        if not item["stats"] and rules["stats"] is True:
+            return skip(f'the "{effect}" effect needs at least one stat number that isn\'t 0, like "attack": 5')
 
     # only 1 member of the team gets the stats (Dersite Longman's Spear), None = all of them
     slot = typed.get("team_slot")
     if slot is not None and (not isWholeNumber(slot) or not 1 <= slot <= 4):
         return skip('team_slot has to be a whole number from 1 to 4, like "team_slot": 3.' + typeHint(slot))
     item["team_slot"] = int(slot) if slot else None
+    # only 1 rarity of the team gets the stats (Underdogs Belt), None = every rarity
+    rarity = typed.get("rarity")
+    if rarity is not None and rarity not in RARITIES:
+        return skip('rarity has to be "R", "SR" or "SSR", like "rarity": "R"')
+    item["rarity"] = rarity
+    # the stats only work when the team is 1 character (Dueling Sword)
+    solo = typed.get("solo", False)
+    if not isinstance(solo, bool):
+        return skip('solo has to be true or false (the Boolean type in Compass), like "solo": true')
+    item["solo"] = solo
 
     # the other numbers this kind of effect needs
     for field in rules["numbers"]:
@@ -298,7 +367,7 @@ def checkItem(typed):
                  "so it doesn't drop from anything." + typeHint(dropChance))
         else:
             item["drop_from"], item["drop_chance"] = enemy, dropChance
-    if not inStore and not item["drop_from"]:
+    if not inStore and not item["drop_from"] and name not in ACHIEVEMENT_ITEMS:
         warn(f"{where}: it isn't in the store and doesn't drop from any enemy, so players can only get it if an admin gives it to them.")
 
     # the downside: a chance every turn that the whole team skips its turn (Protein Brick)
@@ -368,7 +437,7 @@ def checkImage(image, where):
 # ============================================================================
 
 def effectText(item):
-    """Shown in /item store, /item show, /item equip and the battle log."""
+    """Shown in /shop item, /item show, /item equip and the battle log."""
     text = mainEffectText(item)
     downsides = []
     if item.get("skip_turns"):
@@ -393,34 +462,60 @@ def statWords(item):
         if not amount:
             continue
         if stat == "hp":
-            parts.append(f"+{amount:g}% max HP" if percent else f"+{amount:g} HP")
+            parts.append(f"{amount:+g}% max HP" if percent else f"{amount:+g} HP")
         elif stat == "attack":
-            parts.append(f"+{amount:g}% ATK" if percent else f"+{amount:g} ATK")
+            parts.append(f"{amount:+g}% ATK" if percent else f"{amount:+g} ATK")
         elif stat == "defense":
-            parts.append(f"{amount:g}% less damage taken")
+            parts.append(f"{abs(amount):g}% {'less' if amount > 0 else 'more'} damage taken")
         elif stat == "evasion":
-            parts.append(f"+{amount:g}% EVA")
+            parts.append(f"{amount:+g}% EVA")
         else:
-            parts.append(f"+{amount:g}% ACC")
+            parts.append(f"{amount:+g}% ACC")
     return joinWords(parts)
 
 
 def whoGetsIt(item):
-    return f"the {ordinal(item['team_slot'])} member of your team" if item.get("team_slot") else "every team member"
+    if item.get("solo"):
+        return "your character, as long as they are the only one on your team"
+    if item.get("team_slot"):
+        return f"the {ordinal(item['team_slot'])} member of your team"
+    return f"every {item['rarity']} character on your team" if item.get("rarity") else "every team member"
 
 
 def mainEffectText(item):
     effect = item["effect"]
+    if effect == "grist_bonus":
+        text = f"+{item['percent']:g}% Grist for every battle your team wins (rounded up)"
+        return text + (f", and {statWords(item)} for {whoGetsIt(item)}" if item["stats"] else "")
     if effect in STAT_EFFECTS:
         text = statWords(item) + " for " + whoGetsIt(item)
-        if effect == "temp_stat_flat":
+        if effect in TEMPORARY_EFFECTS:
             turns = item["turns"]
             text += " during the first turn of each battle" if turns == 1 else f" during the first {turns} turns of each battle"
         if effect == "delayed_stat_percent":
             text += f" from turn {item['turns'] + 1} of each battle on"
         return text
-    if effect == "grist_bonus":
-        return f"+{item['percent']:g}% Grist for every battle your team wins (rounded up)"
+    if effect == "milk_start":
+        turns = item["turns"]
+        when = "the first turn" if turns == 1 else f"the first {turns} turns"
+        return (f"At the start of each battle every team member gets Regeneration ({item['percent']:g}% of their max HP every turn) "
+                f"and can't be debuffed, for {when}")
+    if effect == "dodge_eva":
+        most = f" (up to +{item['percent'] * item['max_stacks']:g}%)" if item.get("max_stacks") else ""
+        return f"Every attack a team member evades gives them +{item['percent']:g}% EVA for the rest of the battle{most}"
+    if effect == "emergency_heal":
+        return f"Once per battle, when a team member drops below {item['below']:g}% HP, the whole team heals {item['percent']:g}% of their max HP"
+    if effect == "death_blast":
+        return (f"When the team member with the lowest max HP goes down, they explode: everyone on the field takes "
+                f"{item['percent']:g}% of their own max HP")
+    if effect == "big_hit_heal":
+        return f"Once per battle, when a team member takes more than {item['amount']:g} damage in 1 turn, they heal that much right after"
+    if effect == "sure_hits":
+        return "Every attack lands, your team's and the enemies' (nobody misses or evades)"
+    if effect == "grist_chest":
+        return f"Opens as soon as it drops: +{item['amount']:g} Grist (it isn't kept as an item, so it can drop again)"
+    if effect == "shuffle_enemies":
+        return "Adds a Shuffle button to battles: once per battle it puts the enemies in a new random turn order (it does nothing with 1 enemy)"
     if effect == "basic_attack_damage":
         return f"+{item['percent']:g}% damage for your team's basic attacks (each character's first move, like Punch or Dropkick)"
     if effect == "absorb":
@@ -528,15 +623,30 @@ def battleStart(discordID, itemName):
     if not item:
         return
     team = list(b.battleStats[discordID]['players'])
-    slot = item.get("team_slot")  # temporary = what temp_stat_flat added to each team member, units = who gets the stats
-    state = {"data": item, "temporary": {}, "units": team[slot - 1:slot] if slot else team}
+    slot = item.get("team_slot")  # temporary = what temp_stat_flat / temp_stat_percent added to each team member, units = who gets the stats
+    units = team[slot - 1:slot] if slot else team
+    if item.get("rarity"):
+        units = [unit for unit in units if unit in RARITIES[item["rarity"]]]  # Underdogs Belt
+    if item.get("solo") and len(team) != 1:
+        units = []  # Dueling Sword
+    state = {"data": item, "temporary": {}, "units": units, "used": False}
     b.battleInfo[discordID]['item'] = state
     if item["effect"] in STAT_EFFECTS and item["effect"] != "delayed_stat_percent":  # delayed ones start in roundStart
         for unit in state["units"]:
             added = addStats(b.battleStats[discordID]['players'][unit], item)
-            if item["effect"] == "temp_stat_flat":
+            if item["effect"] in TEMPORARY_EFFECTS:
                 state["temporary"][unit] = added
     b.addLog(discordID, f"{icon(item)} **{item['name']}**: {item['effect_text']}")
+    if item.get("solo") and len(team) != 1:
+        b.addLog(discordID, f"{icon(item)} There is more than 1 character on the team, so the **{item['name']}** does nothing.")
+    # milk_start (Milk Bottle): Regeneration and debuff immunity for every team member for the first "turns" turns
+    if item["effect"] == "milk_start":
+        for unit in team:
+            b.addLingering(discordID, 'players', unit, {"name": "Regeneration", "percent": item["percent"], "turns": item["turns"], "heal": True})
+            b.addStatus(discordID, 'players', unit, item["name"], turns=item["turns"], addStacks=0, debuffImmune=True)
+    # death_blast (Hidden C4): it is on the team member with the lowest max HP
+    if item["effect"] == "death_blast" and team:
+        state["c4Unit"] = min(team, key=lambda unit: b.battleStats[discordID]['players'][unit]['maxEhp'])
 
 
 def roundStart(discordID):
@@ -549,8 +659,8 @@ def roundStart(discordID):
     item = state["data"]
     roundNumber = info['round']
 
-    # temp_stat_flat: the bonus is there for the first "turns" rounds, then exactly what was added gets taken off again
-    if item["effect"] == "temp_stat_flat" and state["temporary"] and roundNumber > item["turns"]:
+    # temp_stat_flat / temp_stat_percent: the bonus is there for the first "turns" rounds, then exactly what was added gets taken off again
+    if item["effect"] in TEMPORARY_EFFECTS and state["temporary"] and roundNumber > item["turns"]:
         for unit, added in state["temporary"].items():
             stats = b.battleStats[discordID]['players'][unit]
             for key, extra in added.items():
@@ -622,6 +732,78 @@ def absorbs(discordID):
     return bool(state and state["data"]["effect"] == "absorb")
 
 
+def allHitsLand(discordID):
+    """accEvaCheck() asks this: sure_hits items (Magic Cueball) make every attack land, the team's and the enemies'."""
+    b = _battle()
+    state = b.battleInfo[discordID].get('item') if b.battleExists(discordID) else None
+    return bool(state and state["data"]["effect"] == "sure_hits")
+
+
+def dodged(discordID, side, unit):
+    """hostileMove() calls this when a unit evaded an attack. dodge_eva items (Agent Badge): the team member who evaded gets
+    +percent% EVA for the rest of the battle, up to max_stacks times. Returns text for the battle log ("" = nothing happened)."""
+    b = _battle()
+    state = b.battleInfo[discordID].get('item') if side == 'players' else None
+    if not state or state["data"]["effect"] != "dodge_eva":
+        return ""
+    item = state["data"]
+    if item.get("max_stacks") and b.stackCount(discordID, side, unit, item["name"]) >= item["max_stacks"]:
+        return ""
+    status = b.addStatus(discordID, side, unit, item["name"], addStacks=1, stackLabel=True, perStack={"EE": item["percent"]})
+    return f"{icon(item)} **{b.displayName(discordID, side, unit)}** +{item['percent']:g}% EVA (x{status['stacks']})"
+
+
+def playerHurt(discordID, unit):
+    """dealDamage() calls this after a team member took damage. emergency_heal (Hearts Candies): the first time one of them drops below
+    "below"% HP the whole team heals. big_hit_heal (Timetables): the first time one of them took more than "amount" in 1 turn, they
+    heal that much. Both only once per battle."""
+    b = _battle()
+    state = b.battleInfo[discordID].get('item')
+    if not state or state["used"] or not b.isAlive(discordID, 'players', unit):
+        return
+    item, stats = state["data"], b.battleStats[discordID]['players'][unit]
+    if item["effect"] == "emergency_heal" and stats['ehp'] < b.maxHP(discordID, 'players', unit) * item["below"] / 100:
+        state["used"] = True
+        healed = [f"**{b.displayName(discordID, 'players', ally)}** +{b.healUnit(discordID, 'players', ally, b.maxHP(discordID, 'players', ally) * item['percent'] / 100)}"
+                  for ally in b.aliveUnits(discordID, 'players')]
+        b.queueLog(discordID, f"{icon(item)} **{item['name']}**: the team heals! {', '.join(healed)}")
+    if item["effect"] == "big_hit_heal" and stats.get('tookThisTurn', 0) > item["amount"]:
+        state["used"] = True
+        healed = b.healUnit(discordID, 'players', unit, stats['tookThisTurn'])
+        b.queueLog(discordID, f"{icon(item)} **{item['name']}**: **{b.displayName(discordID, 'players', unit)}** took {stats['tookThisTurn']} "
+                              f"this turn and heals {healed} HP")
+
+
+def playerDown(discordID, unit):
+    """handleDefeat() calls this when a team member goes down. death_blast (Hidden C4): if it was the one with the lowest max HP,
+    they explode (battle.py's processBlasts does it, like the Courtyard Droll's), once per battle."""
+    b = _battle()
+    state = b.battleInfo[discordID].get('item')
+    if not state or state["data"]["effect"] != "death_blast" or state["used"] or unit != state.get("c4Unit"):
+        return
+    state["used"] = True
+    b.battleInfo[discordID]['blastsDue'].append(('players', unit, {"name": state["data"]["name"], "percentMaxHP": state["data"]["percent"], "onDeath": True}))
+
+
+def shuffleButton(discordID):
+    """BattleView asks this: shuffle_enemies items (3 in the Morning Dress) have a Shuffle button. True = it can be pressed,
+    False = greyed out (used already, or fewer than 2 enemies are standing), None = no such item."""
+    b = _battle()
+    state = b.battleInfo[discordID].get('item') if b.battleExists(discordID) else None
+    if not state or state["data"]["effect"] != "shuffle_enemies":
+        return None
+    return not state["used"] and len(b.aliveUnits(discordID, 'enemies')) >= 2
+
+
+def useShuffle(discordID):
+    """pressShuffle() in battle.py: uses up the Shuffle (once per battle). Returns the item, or None if it can't be used."""
+    if not shuffleButton(discordID):
+        return None
+    state = _battle().battleInfo[discordID]['item']
+    state["used"] = True
+    return state["data"]
+
+
 def gristBonus(discordID, reward):
     """The BattleView asks this when a battle is won, before the battle is cleaned up.
     grist_bonus items (Noah's Larpometer) give that % more Grist, rounded up. Returns (extra Grist, the item) or (0, None)."""
@@ -653,7 +835,7 @@ def hitLanded(discordID, side, actor, abilityName, foeSide, target):
         return ""
     if abilityName != next(iter(b.allAbilities[discordID][side][actor])):
         return ""  # only the first move of each character counts as its basic attack
-    if not b.isAlive(discordID, foeSide, target) or b.isDebuffImmune(discordID, foeSide, target):
+    if not b.isAlive(discordID, foeSide, target) or b.isDebuffImmune(discordID, foeSide, target) or b.isImmuneTo(discordID, foeSide, target, "Bleed"):
         return ""
     item = state["data"]
     # max_stacks: an enemy that already has that many stacks of Bleed doesn't get another one
