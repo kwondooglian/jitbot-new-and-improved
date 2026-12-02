@@ -2,10 +2,10 @@ import copy
 import random
 # what some enemies' passives use: if utils.py doesn't have one of these (an older copy of it got saved over a newer one),
 # battles still work without that passive and the console says what is missing
-enemySummons, enemyLoot, enemyBlasts, enemyForesight, enemyPremonitions, enemyRewinds, enemyChipRewinds, enemyNegates, enemyLastWords = {}, {}, {}, [], {}, {}, {}, {}, {}
+enemySummons, enemyLoot, enemyBlasts, enemyForesight, enemyPremonitions, enemyRewinds, enemyChipRewinds, enemyNegates, enemyLastWords, characterPassives, enemyStatsShown, enemyDeathBeams, ultimateWeaponOff = {}, {}, {}, [], {}, {}, {}, {}, {}, {}, [], {}, []
 from utils import *
 import utils
-for setting in ("enemySummons", "enemyLoot", "enemyBlasts", "enemyForesight", "enemyPremonitions", "enemyRewinds", "enemyChipRewinds", "enemyNegates", "enemyLastWords"):
+for setting in ("enemySummons", "enemyLoot", "enemyBlasts", "enemyForesight", "enemyPremonitions", "enemyRewinds", "enemyChipRewinds", "enemyNegates", "enemyLastWords", "characterPassives", "enemyStatsShown", "enemyDeathBeams", "ultimateWeaponOff"):
   if not hasattr(utils, setting):
     print(f"[UTILS WARNING] utils.py has no {setting}, so the passive that uses it is off. Was an older copy of utils.py saved over a newer one?")
 import item_helper  # the equipped item (items are in MongoDB), item_helper.py does what it does in battle
@@ -35,7 +35,8 @@ LOG_LIMIT = 40      # only remember the newest lines of each battle log (main.py
 def startBattle(discordID, team, enemies, item=None, absorbed=()):
   # absorbed = the foes inside the player's Ultimate Weapon, every enemy gets their base stats (also when it isn't equipped)
   print("Battle Started with user", discordID)
-  absorbed = [foe for foe in absorbed if foe in enemyAttributes]
+  weaponOff = any(enemy in ultimateWeaponOff for enemy in enemies)  # Cheegsprite: the Ultimate Weapon does nothing in this fight
+  absorbed = [foe for foe in absorbed if foe in enemyAttributes] if not weaponOff else []
   group = next((group for group in enemyGroups.values() if group["enemies"] == enemies), {})  # Heroes of Legend
   allAbilities[discordID] = getAllAbilities(discordID, team, enemies)
   turnOrder[discordID] = calculateTurnOrder(discordID, team, enemies)
@@ -72,6 +73,9 @@ def startBattle(discordID, team, enemies, item=None, absorbed=()):
   addLog(discordID, f"⚔️ The battle against **{enemyNames}** begins!")
   if item and group.get("noItems"):
     addLog(discordID, "🚫 Items don't work in this fight.")
+    item = None
+  elif weaponOff and (item_helper.findItem(item_helper._items, item) or {}).get("effect") == "absorb":
+    addLog(discordID, f"🚫 The **{item}** doesn't work in this fight.")
     item = None
   item_helper.battleStart(discordID, item)  # the equipped item's bonuses for the team
   if absorbed:
@@ -159,6 +163,8 @@ def nextTurn(discordID):
   # (which also ends the round), then it carries on from the top of the team
   order = turnOrder[discordID]
   index = order.index(whosTurn[discordID]) + 1
+  if battleInfo[discordID].pop('endTeamTurn', False):
+    index = order.index("0")  # SSR Sam's Take that Chance: the rest of the team's turn is skipped, the enemies go right now
   for _ in range(1000):  # safety net so a logic bug can't freeze the bot
     if battleInfo[discordID]['result']:
       return
@@ -196,6 +202,18 @@ def enemyTurn(discordID):
   info = battleInfo[discordID]
   info['phase'] = 'enemies'
 
+  # Cheegsprite's Super Death Beam Laser (enemyDeathBeams in utils.py): a secret chance every turn that the whole team goes down,
+  # nothing stops it (not even a skipped turn)
+  for enemy in aliveUnits(discordID, 'enemies'):
+    beam = battleStats[discordID]['enemies'][enemy].get('deathBeam')
+    if beam and random.random() * 100 < beam['chance']:
+      addLog(discordID, f"💥 **{displayName(discordID, 'enemies', enemy)}** used his Ultimate, **{beam['name']}**! The whole team goes down!")
+      for stats in battleStats[discordID]['players'].values():
+        stats['ehp'] = 0
+      battleEffects[discordID] = [effect for effect in battleEffects[discordID] if effect['side'] != 'players']
+      checkBattleOver(discordID)
+      return
+
   # R Homestuck's Rules for thee: the enemies don't get to do anything this turn
   skipped = info['skipEnemyTurn']
   info['skipEnemyTurn'] = False
@@ -220,6 +238,11 @@ def enemyTurn(discordID):
     if skipping:
       icon, reason = skipping.get('skipText', ("💤", "can't move"))  # Stunned (R Freeman2's Charging Tackle) says why
       addLog(discordID, f"{icon} **{displayName(discordID, 'enemies', enemy)}** {reason} and skips its turn.")
+      continue
+    # SSR Sam's Indecision: every stack is a chance the enemy is too confused to do anything this turn
+    confused = next((effect for effect in getEffects(discordID, 'enemies', enemy) if effect.get('confuseChance')), None)
+    if confused and random.randint(1, 100) <= confused['confuseChance'] * confused['stacks']:
+      addLog(discordID, f"❓ **{displayName(discordID, 'enemies', enemy)}** is confused by {confused['name']} and doesn't attack this turn.")
       continue
 
     movesLeft = battleStats[discordID]['enemies'][enemy]['moves']
@@ -268,6 +291,10 @@ def enemyTurn(discordID):
       if windingUp(discordID, 'enemies', enemy) or params.get('endsTurn'):
         break  # winding up (Addon-Smash!) and "endsTurn" moves (Riposte) take the rest of the enemy's turn
 
+  # SSR Sam's Take that Chance: the team gets its reward now that the enemies went
+  chance = info.pop('chance', None)
+  if chance and not info['result']:
+    takeThatChance(discordID, *chance)
   if not info['result']:
     endRound(discordID)
     checkBattleOver(discordID)
@@ -336,12 +363,24 @@ def endRound(discordID):
       addLog(discordID, f"💚 **{who}** heals {healed} HP from {name}")
     elif isDamageImmune(discordID, side, unit):
       addLog(discordID, f"🛡️ **{who}** is protected from {name}{stacks}")  # SR Noah's Defense Lawyer
+    elif ticksStopped(discordID, side, unit):
+      addLog(discordID, f"🛡️ **{who}**'s {name}{stacks} does nothing ({ticksStopped(discordID, side, unit)['name']})")  # SSR Sam's Branching Pathways
     else:
-      dealt = dealDamage(discordID, side, unit, amount, chip=True)
+      notes = []
+      dealt = dealDamage(discordID, side, unit, amount, chip=True, notes=notes)
       icon = "🔥" if name == "Burn" else "🩸"
-      addLog(discordID, f"{icon} **{who}** takes {dealt} damage from {name}{stacks}")
+      addLog(discordID, f"{icon} **{who}** takes {dealt} damage from {name}{stacks}{noteText(notes)}")
   if checkBattleOver(discordID):
     return
+
+  # SSR AJ's Lifeforce: heals the teammate with the lowest % of their hp every turn
+  for effect in [effect for effect in battleEffects[discordID] if effect.get('healLowest') and not effect['fresh']]:
+    side, team = effect['side'], aliveUnits(discordID, effect['side'])
+    if not team or not isAlive(discordID, side, effect['unit']):
+      continue
+    target = min(team, key=lambda unit: battleStats[discordID][side][unit]['ehp'] / maxHP(discordID, side, unit))
+    healed = healUnit(discordID, side, target, maxHP(discordID, side, target) * effect['healLowest'] / 100)
+    addLog(discordID, f"💚 **{displayName(discordID, side, effect['unit'])}**'s {effect['name']} heals **{displayName(discordID, side, target)}** for {healed} HP")
 
   tickVoidSpot(discordID)
   if checkBattleOver(discordID):
@@ -443,7 +482,7 @@ def optionChecks(discordID, side, actor, abilityName, options, chosenTarget=None
   # Returns True when the user gets another turn straight away (Fast Forward)
   letters, params = splitOptions(options)
   info = battleInfo[discordID]
-  move = {"side": side, "actor": actor, "ability": abilityName, "parts": [], "lucky": 'O' in letters}
+  move = {"side": side, "actor": actor, "ability": abilityName, "parts": [], "lucky": 'O' in letters, "flavor": params.get('flavor')}
 
   # Option I: stacks like "Accelerated" disappear as soon as the user does a different move
   clearStacksOnOtherMove(discordID, side, actor, params)
@@ -595,6 +634,19 @@ def resolveMove(discordID, move, letters, params, chosenTarget):
       for target in targets:
         addStatus(discordID, side, target, "Lawyered Up", turns=turns, addStacks=0, damageImmune=True)
       parts.append(f"{'self' if who == 'self' else who} can't take damage{turnsText(turns)}")
+    if params.get('barrier'):
+      # SSR Hazi's Defiance: a Barrier of a % of the user's max hp, it takes damage before hp does (shieldDamage),
+      # and an attack that breaks it gets the "counter" move back from the user (hitBacks)
+      barrier = params['barrier']
+      amount = max(1, round(maxHP(discordID, side, actor) * barrier['percentMaxHP'] / 100))
+      for target in targets:
+        addStatus(discordID, side, target, "Barrier", turns=turns, addStacks=0, barrier=amount, counterBy=actor, breakCounter=barrier.get('counter'))
+      parts.append(f"Barrier of {amount} HP on {who}{turnsText(turns)}")
+    if params.get('debuffResist'):
+      # SSR Sam's Mind Palace: debuffs from the other side are weaker while it lasts (debuffShare)
+      for target in targets:
+        addStatus(discordID, side, target, move['ability'], turns=turns, addStacks=0, debuffResist=params['debuffResist'])
+      parts.append(f"debuffs on {who} are {params['debuffResist']:g}% weaker{turnsText(turns)}")
     if params.get('sureHitsNextTurn'):
       # R Jaiden's Commitment: every attack they make on their next turn hits (optionChecks takes it off after that turn)
       for target in targets:
@@ -628,7 +680,7 @@ def resolveMove(discordID, move, letters, params, chosenTarget):
   # selfDebuff (SSR Steven's Gussy Charge): a debuff on the user, E can't do that in a move that is aimed at the enemies
   if params.get('selfDebuff'):
     stats = {code: -amount for code, amount in params['selfDebuff'].items()}
-    if applyStatChange(discordID, side, actor, move['ability'], stats, turns, 'debuff', params.get('debuffName')):
+    if applyStatChange(discordID, side, actor, move['ability'], stats, turns, 'debuff', params.get('debuffName'), resistable=False):
       parts.append(f"{formatStats(stats)}{turnsText(turns)}")
 
   # Option E with no enemy target letter: the debuff lands on yourself (Sleep) or a random teammate (Option O, Plunder)
@@ -640,7 +692,7 @@ def resolveMove(discordID, move, letters, params, chosenTarget):
     else:
       victims = [actor]
     stats = {code: -amount for code, amount in params.get('debuff', {}).items()}
-    landed = [victim for victim in victims if applyStatChange(discordID, side, victim, move['ability'], stats, turns, 'debuff', params.get('debuffName'))]
+    landed = [victim for victim in victims if applyStatChange(discordID, side, victim, move['ability'], stats, turns, 'debuff', params.get('debuffName'), resistable=False)]
     if landed:
       who = groupName(discordID, side, landed, actor)
       parts.append(f"{formatStats(stats)}{'' if who == 'self' else ' on ' + who}{turnsText(turns)}")
@@ -656,6 +708,53 @@ def resolveMove(discordID, move, letters, params, chosenTarget):
     tauntTurns = params.get('taunt', 1)
     addStatus(discordID, side, actor, "Taunt", turns=tauntTurns, addStacks=0, taunt=True)
     parts.append(f"is drawing all attacks{turnsText(tauntTurns)}")
+
+  # a stance that skips the user's turns while it lasts. SSR Hazi's Retribution: part of the damage they take is stored (shieldDamage),
+  # SSR Sam's Branching Pathways: every attack on them gets countered (like Parry), debuffs on their team are weaker (debuffShare)
+  # and Burn / Bleed don't hurt them (endRound)
+  if params.get('stance'):
+    stance = params['stance']
+    addStatus(discordID, side, actor, stance['name'], turns=turns, addStacks=0, skipTurn=True, skipText=("🛡️", f"holds the {stance['name']} stance"),
+              storeDamage=stance.get('storePercent'), counterOnHit=stance.get('counter'), counterText="counters" if stance.get('counter') else None,
+              teamDebuffResist=stance.get('teamDebuffResist'), stopsTicks=stance.get('stopsTicks'))
+    does = ["their turns are skipped"]
+    if stance.get('storePercent'):
+      does.append(f"{stance['storePercent']:g}% of the damage they take is stored as Rage")
+    if stance.get('counter'):
+      does.append(f"every attack on them gets countered with {stance['counter']}")
+    if stance.get('teamDebuffResist'):
+      does.append(f"debuffs on the team are {stance['teamDebuffResist']:g}% weaker")
+    if stance.get('stopsTicks'):
+      does.append("Burn and Bleed don't hurt them")
+    parts.append(f"enters the {stance['name']} stance 🛡️{turnsText(turns)}: {', '.join(does)}")
+
+  # SSR Hazi's Abandonment: Rage (a buff, a Barrier, only the "counter" move, and every attack on them gets hit back, hitBacks),
+  # and every enemy holds a Grudge
+  if params.get('rage'):
+    rage = params['rage']
+    addStatus(discordID, side, actor, "Rage", turns=turns, addStacks=0, stats=dict(rage.get('buff', {})), atkPerDebuff=rage.get('atkPerDebuff'),
+              onlyMove=rage.get('counter'), counterAll=rage.get('counter'), countered=[])
+    if rage.get('barrier'):
+      addStatus(discordID, side, actor, "Rage Barrier", turns=turns, addStacks=0, barrier=rage['barrier'])
+    parts.append(f"flies into a Rage 😡{turnsText(turns)}: {formatStats(rage.get('buff', {}))}, +{rage.get('atkPerDebuff', 0):g}% ATK for every "
+                 f"debuff on him, a {rage.get('barrier', 0)} HP Barrier, only {rage.get('counter')} and every attack on him gets hit back")
+    foeSide = otherSide(side)
+    foes = aliveUnits(discordID, foeSide)
+    for foe in foes:
+      addStatus(discordID, foeSide, foe, "Grudge", turns=rage.get('grudgeTurns', 1), addStacks=0, grudgeAgainst=actor,
+                grudgeDebuff=battleStats[discordID][side][actor].get('grudgeDebuff'))
+    if foes:
+      parts.append(f"Grudge on {groupName(discordID, foeSide, foes)}{turnsText(rage.get('grudgeTurns', 1))}")
+
+  # SSR Sam's Take that Chance: the rest of the team's turn is skipped and the other side goes right now with a buff (nextTurn),
+  # once they went the team gets its reward (enemyTurn -> takeThatChance) and starts the next turn from the top
+  if params.get('takeChance'):
+    chance = params['takeChance']
+    foeSide = otherSide(side)
+    for foe in aliveUnits(discordID, foeSide):
+      applyStatChange(discordID, foeSide, foe, move['ability'], chance['enemyBuff'], 0, 'buff')
+    info['chance'], info['endTeamTurn'] = (side, actor, chance), True
+    parts.append(f"the enemies get {formatStats(chance['enemyBuff'])} and take their turn right now 🎲")
 
   # Option I: gain stacks (Accelerated, Baller, Considering)
   if 'I' in letters and 'stacks' in params:
@@ -674,8 +773,7 @@ def resolveMove(discordID, move, letters, params, chosenTarget):
     protects = "the team" if guard.get('guardsAllies') else "self"
     parts.append(f"{guard['name']} is up ({chance}% to stop the next attack on {protects})")
 
-  # SR Binktop's Antivirus Shield: a buff and Parry for himself (every attack that lands on him gets countered),
-  # and the teammate picked with Option G is defended (single target attacks on them hit him instead)
+  # SR Binktop's Antivirus Shield: a buff and Parry for himself (every attack that lands on him gets countered)
   if params.get('parry'):
     parry = params['parry']
     if parry.get('buff'):
@@ -683,9 +781,13 @@ def resolveMove(discordID, move, letters, params, chosenTarget):
       parts.append(f"{formatStats(parry['buff'])}{turnsText(turns)}")
     addStatus(discordID, side, actor, "Parry", turns=turns, addStacks=0, counterOnHit=parry['counter'])
     parts.append(f"ready to parry with {parry['counter']}")
-    if chosenTarget and chosenTarget != actor and isAlive(discordID, side, chosenTarget):
-      addStatus(discordID, side, chosenTarget, "Defended", turns=turns, addStacks=0, defendedBy=actor)
-      parts.append(f"defending **{displayName(discordID, side, chosenTarget)}**")
+  # ...and with SSR Hazi's Retribution ("defend"): the teammate picked with Option G is defended (single target attacks on them hit
+  # the user instead, defenderFor)
+  if params.get('parry') or params.get('defend'):
+    for defended in friendlyTargets(discordID, side, actor, letters, chosenTarget, params):
+      if defended != actor:
+        addStatus(discordID, side, defended, "Defended", turns=turns, addStacks=0, defendedBy=actor)
+        parts.append(f"defending **{displayName(discordID, side, defended)}**")
 
   # SR Binktop's Annihilating Slash: Channeling skips his next "skipTurns" turns, getting hit cancels it so he can act again (afterHit),
   # and if it runs out the slash goes off on the enemy picked with Option F (endRound -> releaseChannel)
@@ -736,9 +838,30 @@ def resolveMove(discordID, move, letters, params, chosenTarget):
     parts.append(f"a Void Spot opened 🌀 (ranged attacks miss, it bursts in {lingering.get('turns', 3)} turns)")
   elif lingering and lingering.get('heal'):
     targets = friendlyTargets(discordID, side, actor, letters, chosenTarget)
+    # SSR AJ's Rooted in the Earth: a teammate below "below"% hp heals "heal"% of their max hp right away instead
+    rescue = params.get('rescue')
+    rescued = [target for target in targets if rescue and battleStats[discordID][side][target]['ehp'] < maxHP(discordID, side, target) * rescue['below'] / 100]
+    for target in rescued:
+      healed = healUnit(discordID, side, target, maxHP(discordID, side, target) * rescue['heal'] / 100)
+      parts.append(f"**{displayName(discordID, side, target)}** healed {healed} HP right away")
+    targets = [target for target in targets if target not in rescued]
     for target in targets:
       addLingering(discordID, side, target, lingering)
-    parts.append(f"{lingering['name']} for {groupName(discordID, side, targets, actor)}{turnsText(lingering.get('turns', 1))}")
+    if targets:
+      parts.append(f"{lingering['name']} for {groupName(discordID, side, targets, actor)}{turnsText(lingering.get('turns', 1))}")
+
+  # SSR AJ's Rooted in the Earth: Thorns, part of the damage of every hit that lands on them goes back at the attacker (hostileMove)
+  if params.get('thorns'):
+    thorns = params['thorns']
+    targets = friendlyTargets(discordID, side, actor, letters, chosenTarget)
+    for target in targets:
+      addStatus(discordID, side, target, "Thorns", turns=thorns.get('turns', 1), addStacks=0, reflectPercent=thorns['percent'])
+    parts.append(f"Thorns on {groupName(discordID, side, targets, actor)} ({thorns['percent']:g}% of every hit goes back){turnsText(thorns.get('turns', 1))}")
+
+  # SSR AJ's Vim and Vigor: for "turns", that % of the damage the user takes heals their teammates instead (shieldDamage)
+  if params.get('shareDamage'):
+    addStatus(discordID, side, actor, move['ability'], turns=turns, addStacks=0, shareDamage=params['shareDamage'])
+    parts.append(f"{params['shareDamage']:g}% of the damage they take heals the rest of the team instead{turnsText(turns)}")
 
   # SSR Steven's Ragebait: dealDamage counts the hp he loses while it lasts, endRound turns that into an attack buff
   if params.get('hurtToAttack'):
@@ -851,12 +974,25 @@ def hostileMove(discordID, move, letters, params, chosenTarget):
         if any(effect['kind'] == 'debuff' and effect['stats'].get(code, 0) < 0 for effect in getEffects(discordID, foeSide, target)):
           boost *= 1 + percent / 100
           extra += f" (+{percent:g}% from the {statNames[code]} debuff)"
+      # SSR Hazi's Retaliatory Slash: more damage on a target with a Grudge
+      if params.get('vsGrudge') and findEffect(discordID, foeSide, target, "Grudge", 'status'):
+        boost *= params['vsGrudge']
+        extra += f" (x{params['vsGrudge']:g} Grudge)"
       damage = max(1, round(damage * boost))
       damage, crit = item_helper.criticalHit(discordID, side, actor, damage)  # crit_chance items (Lucky Coin), SSR Casey's critical chance
-      dealt = dealDamage(discordID, foeSide, target, damage)
+      # ...and the damage he stored with Retribution goes on top, once
+      stored = findEffect(discordID, side, actor, "Stored Rage", 'status') if params.get('usesStoredRage') else None
+      if stored:
+        removeEffect(discordID, stored)
+        damage += stored['stacks']
+        crit += f" (+{stored['stacks']} stored Rage)"
+      guards = [effect for effect in getEffects(discordID, foeSide, target) if effect.get('breakCounter')]  # SSR Hazi's Barriers (hitBacks)
+      thorns = next((effect for effect in getEffects(discordID, foeSide, target) if effect.get('reflectPercent')), None)  # SSR AJ's Thorns
+      notes = []
+      dealt = dealDamage(discordID, foeSide, target, damage, notes=notes)
       totalDealt += dealt
       recordDamage(discordID, side, target, dealt)
-      parts.append(f"{note}hit {targetName} for {damage}{extra}{crit}")
+      parts.append(f"{note}hit {targetName} for {damage}{extra}{crit}{noteText(notes)}")
       if markedAttacker:
         parts.append(f"**{displayName(discordID, side, actor)}** got a Doom Mark")
       afterHit(discordID, foeSide, target, letters, params, parts)
@@ -868,13 +1004,30 @@ def hostileMove(discordID, move, letters, params, chosenTarget):
       counter = (foeSide, target, parry['counterOnHit'], actor) if parry else None
       if counter and isAlive(discordID, foeSide, target) and counter not in move.get('counters', []):
         move.setdefault('counters', []).append(counter)
-        parts.append(f"{targetName} parries! ⚔️")
+        parts.append(f"{targetName} {parry.get('counterText', 'parries')}! ⚔️")
       # the Teniente's Riposte: every hit that lands on him costs the attacker flat damage + a % of their own max hp
       riposte = next((effect for effect in getEffects(discordID, foeSide, target) if effect.get('ripostePercent')), None)
       if riposte:
         hurt = computeDamage(discordID, foeSide, target, side, actor, {"percentMaxHP": riposte['ripostePercent']},
                              flatBonus=riposte['riposteFlat'])[0]
         parts.append(f"{targetName} ripostes! 🤺 **{displayName(discordID, side, actor)}** took {dealDamage(discordID, side, actor, hurt)}")
+      # SSR Hazi: the enemy that hit him holds a Grudge, and Rage / a broken Barrier hit back once this move is in the log (optionChecks)
+      grudge = holdGrudge(discordID, foeSide, target, side, actor)
+      if grudge:
+        parts.append(grudge)
+      for counter in hitBacks(discordID, foeSide, target, actor, guards):
+        if counter not in move.get('counters', []):
+          move.setdefault('counters', []).append(counter)
+          parts.append(f"**{displayName(discordID, foeSide, counter[1])}** retaliates! ⚔️")
+      # SSR AJ's Thorns: part of the hit goes back at the attacker
+      back = round(damage * thorns['reflectPercent'] / 100) if thorns and isAlive(discordID, side, actor) else 0
+      if back > 0:
+        parts.append(f"{targetName}'s Thorns hurt **{displayName(discordID, side, actor)}** for {dealDamage(discordID, side, actor, back)}")
+      # SSR AJ's Lifespear: a hit that lands gives the user Lifeforce (endRound heals their teammate with the lowest % of hp)
+      if params.get('lifeforce'):
+        life = params['lifeforce']
+        addStatus(discordID, side, actor, life['name'], turns=life.get('turns', 1), addStacks=0, healLowest=life['percent'])
+        parts.append(f"{life['name']} 💚{turnsText(life.get('turns', 1))}")
 
     if not isAlive(discordID, foeSide, target):
       continue
@@ -1003,6 +1156,14 @@ def afterHit(discordID, targetSide, target, letters, params, parts):
   elif params.get('stun'):
     addStatus(discordID, targetSide, target, "Stunned", turns=params['stun'], addStacks=0, skipTurn=True, skipText=("💫", "is stunned"))
     parts.append(f"{targetName} is Stunned 💫{turnsText(params['stun'])}")
+  # SSR Sam's Cranial Cutter: a stack of a status that can make the target too confused to act on its turn (enemyTurn)
+  confuse = params.get('confuse')
+  if confuse and isDebuffImmune(discordID, targetSide, target):
+    parts.append(f"{targetName} is immune to {confuse['name']}")
+  elif confuse:
+    status = addStatus(discordID, targetSide, target, confuse['name'], turns=confuse.get('turns', 1), addStacks=1, maxStacks=confuse.get('max'),
+                       stackLabel=True, confuseChance=confuse['chance'])
+    parts.append(f"{confuse['name']} x{status['stacks']} on {targetName}{turnsText(confuse.get('turns', 1))}")
   # Dave's 1/2Sword Swipe: Freeze stacks, enough of them and the target is Frozen, so it skips its next turn
   if params.get('freeze'):
     parts.append(applyFreeze(discordID, targetSide, target, params['freeze']))
@@ -1076,7 +1237,8 @@ def accEvaCheck(discordID, side, attacker, target, params=None):
   if any(effect.get('sureHits') for effect in getEffects(discordID, side, attacker)):
     return 1 if 'accuracy' in params and random.randint(1, 100) > params['accuracy'] else 0
   # accuracy check ("accuracy" in the move replaces the user's accuracy, like Cheesy Fries 70%)
-  accuracy = params.get('accuracy', battleStats[discordID][side][attacker]['accuracy']) + statModifier(discordID, side, attacker, 'DD')
+  accuracy = params.get('accuracy', battleStats[discordID][side][attacker]['accuracy']) + statModifier(discordID, side, attacker, 'DD') \
+             + grudgePenalty(discordID, side, attacker, target, 'DD')  # SSR Hazi's Grudge
   if random.randint(1, 100) > accuracy:
     return 1
   # evasion check
@@ -1111,7 +1273,7 @@ def computeDamage(discordID, attackerSide, attacker, targetSide, target, params,
   else:
     base = battleStats[discordID][attackerSide][attacker]['attack'] * params.get('power', 100) / 100
   if scales:
-    base *= max(0, 1 + (statModifier(discordID, attackerSide, attacker, 'BB') + bonus) / 100)
+    base *= max(0, 1 + (statModifier(discordID, attackerSide, attacker, 'BB') + bonus + grudgePenalty(discordID, attackerSide, attacker, target, 'BB')) / 100)
   base += flatBonus  # flat extra damage (HIYAAAHHH! stacks), attack buffs don't change it but the target's defense does
   # a % of the target's current hp on top (SR Freeman's Shoot), attack buffs don't change it either
   base += battleStats[discordID][targetSide][target]['ehp'] * params.get('plusPercentCurrentHP', 0) / 100
@@ -1203,6 +1365,41 @@ def defenderFor(discordID, side, unit, parts):
       parts.append(f"**{displayName(discordID, side, taunter)}** drew the attack away from **{displayName(discordID, side, unit)}**")
       return taunter
   return unit
+
+def holdGrudge(discordID, side, unit, foeSide, attacker):
+  # SSR Hazi's passive (characterPassives in utils.py): the last unit of the other side to hit him holds a Grudge for "grudgeTurns"
+  # (it moves off whoever had one from hitting him before). Returns the text for the log when it is new
+  turns = battleStats[discordID][side][unit].get('grudgeTurns')
+  if not turns or not isAlive(discordID, side, unit) or not isAlive(discordID, foeSide, attacker):
+    return None
+  for other in aliveUnits(discordID, foeSide):
+    old = findEffect(discordID, foeSide, other, "Grudge", 'status')
+    if old and old.get('lastHit') and other != attacker:
+      removeEffect(discordID, old)
+  old = findEffect(discordID, foeSide, attacker, "Grudge", 'status')
+  addStatus(discordID, foeSide, attacker, "Grudge", turns=turns, addStacks=0, lastHit=True, grudgeAgainst=unit,
+            grudgeDebuff=battleStats[discordID][side][unit].get('grudgeDebuff'))
+  return None if old and old.get('lastHit') else f"**{displayName(discordID, foeSide, attacker)}** holds a Grudge 😠"
+
+def hitBacks(discordID, side, target, attacker, guards):
+  # SSR Hazi's counter attacks for a hit that landed on target: Rage hits back the first hit each unit of the other side lands on him
+  # every turn, and an attack that broke a Barrier from his Defiance (guards = the target's Barriers before the hit) gets hit back too.
+  # Returns [(side, who hits back, move, attacker)] like SR Binktop's Parry, the same one only goes in once per move
+  info = battleInfo[discordID]
+  counters = []
+  rage = next((effect for effect in getEffects(discordID, side, target) if effect.get('counterAll')), None)
+  if rage and [info['round'], attacker] not in rage['countered']:
+    rage['countered'].append([info['round'], attacker])
+    counters.append((side, target, rage['counterAll'], attacker))
+  for guard in guards:
+    if not any(guard is effect for effect in battleEffects[discordID]):  # that Barrier broke
+      counters.append((side, guard['counterBy'], guard['breakCounter'], attacker))
+  return [counter for counter in counters if isAlive(discordID, side, counter[1])]
+
+def grudgePenalty(discordID, side, unit, target, code):
+  # SSR Hazi's Grudge ("grudgeDebuff" in characterPassives): a unit with a Grudge against him has less of that stat when it goes for him
+  return -sum(effect['grudgeDebuff'].get(code, 0) for effect in getEffects(discordID, side, unit)
+              if effect.get('grudgeDebuff') and effect.get('grudgeAgainst') == target)
 
 def releaseChannel(discordID, channel):
   # SR Binktop's Annihilating Slash: flat damage + a % of the enemy's max hp (no accuracy roll after all that channeling),
@@ -1317,9 +1514,10 @@ def addStatus(discordID, side, unit, name, turns=None, addStacks=1, maxStacks=No
       status[key] = value
   return status
 
-def applyStatChange(discordID, side, unit, source, stats, turns, kind, label=None):
+def applyStatChange(discordID, side, unit, source, stats, turns, kind, label=None, resistable=True):
   # Options D / E with the AA-EE stats. Using the same move on the same unit again refreshes it instead of stacking forever
   # Returns False when a debuff got blocked (Universal Stabilizer)
+  # resistable = False for the team's own debuffs (costs like Gussy Charge), Mind Palace doesn't make those weaker
   if kind == 'debuff' and isDebuffImmune(discordID, side, unit):
     return False
   # Rose's Foresight: accuracy debuffs never work on her (the rest of the debuff still does)
@@ -1328,6 +1526,9 @@ def applyStatChange(discordID, side, unit, source, stats, turns, kind, label=Non
     queueLog(discordID, f"🔮 **{displayName(discordID, side, unit)}**'s Foresight stops the ACC debuff")
     if not stats:
       return False
+  if kind == 'debuff' and resistable:
+    share = debuffShare(discordID, side, unit)  # SSR Sam's Mind Palace / Branching Pathways
+    stats = {code: amount * share for code, amount in stats.items()}
   for effect in getEffects(discordID, side, unit):
     if effect['kind'] == kind and effect['name'] == source:
       removeEffect(discordID, effect)
@@ -1345,7 +1546,8 @@ def addLingering(discordID, side, unit, lingering):
         removeEffect(discordID, effect)
   duration, fresh = durationFor(discordID, lingering.get('turns', 1))
   battleEffects[discordID].append({"side": side, "unit": unit, "name": lingering['name'], "kind": "dot",
-                                   "percent": lingering.get('percent', 5), "heal": bool(lingering.get('heal')),
+                                   "percent": lingering.get('percent', 5) * (1 if lingering.get('heal') else debuffShare(discordID, side, unit)),
+                                   "heal": bool(lingering.get('heal')),
                                    "turns": duration, "fresh": fresh})
 
 def cleanse(discordID, side, unit):
@@ -1367,6 +1569,38 @@ def reverseDebuffs(discordID, side, unit):
       continue
     count += 1
   return count
+
+def debuffShare(discordID, side, unit):
+  # SSR Sam: how much of a debuff from the other side still lands on the unit, Mind Palace on it and a teammate's Branching Pathways
+  # each take their % off (they multiply). Says in the log what made it weaker
+  sources = [effect for effect in getEffects(discordID, side, unit) if effect.get('debuffResist')]
+  sources += [effect for ally in aliveUnits(discordID, side) for effect in getEffects(discordID, side, ally) if effect.get('teamDebuffResist')]
+  share = 1
+  for effect in sources:
+    share *= max(0, 1 - (effect.get('debuffResist') or effect['teamDebuffResist']) / 100)
+  if sources:
+    note = f"🧠 {' and '.join(dict.fromkeys(effect['name'] for effect in sources))} made the debuffs weaker"
+    if note not in battleInfo[discordID]['pending']:
+      queueLog(discordID, note)
+  return share
+
+def ticksStopped(discordID, side, unit):
+  # SSR Sam's Branching Pathways: while he is in it, Burn and Bleed don't hurt him. Returns that status or None
+  return next((effect for effect in getEffects(discordID, side, unit) if effect.get('stopsTicks')), None)
+
+def takeThatChance(discordID, side, actor, chance):
+  # SSR Sam's Take that Chance once the enemies went: every debuff on the team is cleared, their buffs get stronger and they can't be
+  # debuffed for "immuneTurns"
+  boosted = 0
+  for unit in aliveUnits(discordID, side):
+    cleanse(discordID, side, unit)
+    for effect in getEffects(discordID, side, unit):
+      if effect['kind'] == 'buff' or (effect['kind'] == 'status' and effect.get('stats')):
+        effect['stats'] = {code: amount * chance['buffMultiplier'] for code, amount in effect['stats'].items()}
+        boosted += 1
+    addStatus(discordID, side, unit, "Debuff Immune", turns=chance['immuneTurns'], addStacks=0, debuffImmune=True)
+  addLog(discordID, f"🎲 **{displayName(discordID, side, actor)}** took that chance! All debuffs on the team were cleared, {boosted} "
+                    f"buff{'' if boosted == 1 else 's'} got {chance['buffMultiplier']:g}x stronger and the team can't be debuffed{turnsText(chance['immuneTurns'])}")
 
 def debuffCount(discordID, side, unit):
   # how many different debuffs the unit has, Burn and Bleed count as 1 each (the ones cleanse takes off)
@@ -1407,6 +1641,8 @@ def statModifier(discordID, side, unit, code):
   for effect in getEffects(discordID, side, unit):
     total += effect.get('stats', {}).get(code, 0)
     total += effect.get('perStack', {}).get(code, 0) * effect.get('stacks', 0)
+    if code == 'BB' and effect.get('atkPerDebuff'):
+      total += effect['atkPerDebuff'] * debuffCount(discordID, side, unit)  # SSR Hazi's Rage
   return total
 
 def maxHP(discordID, side, unit):
@@ -1435,12 +1671,14 @@ def aliveUnits(discordID, side):
 def otherSide(side):
   return 'enemies' if side == 'players' else 'players'
 
-def dealDamage(discordID, side, unit, amount, chip=False):
+def dealDamage(discordID, side, unit, amount, chip=False, notes=None):
   # takes hp away and returns the damage done, 0 hp = defeated (chip = Burn / Bleed damage)
+  # notes = a list that gets what Barriers blocked and Retribution stored (SSR Hazi), for the log
   stats = battleStats[discordID][side][unit]
   if stats['ehp'] <= 0 or isDamageImmune(discordID, side, unit):
     return 0
-  amount = max(0, int(round(amount)))
+  full = max(0, int(round(amount)))
+  amount = shieldDamage(discordID, side, unit, full, notes)  # what gets past SSR Hazi's Barriers and Retribution
   hpBefore = stats['ehp']
   stats['ehp'] = max(0, stats['ehp'] - amount)
   for effect in getEffects(discordID, side, unit):
@@ -1474,7 +1712,42 @@ def dealDamage(discordID, side, unit, amount, chip=False):
     queueLog(discordID, f"⏪ **{displayName(discordID, side, saver)}** rewinds **{displayName(discordID, side, unit)}** back to {stats['ehp']} HP!")
   if stats['ehp'] == 0:
     handleDefeat(discordID, side, unit)
+  return full
+
+def shieldDamage(discordID, side, unit, amount, notes=None):
+  # SSR Hazi: Barriers (Defiance, Rage) take the damage before hp does, then the Retribution stance stores its % of what is left
+  # as Stored Rage instead. Returns the damage that still comes off the unit's hp
+  for barrier in [effect for effect in getEffects(discordID, side, unit) if effect.get('barrier')]:
+    blocked = min(amount, barrier['barrier'])
+    if blocked <= 0:
+      break
+    barrier['barrier'] -= blocked
+    amount -= blocked
+    broke = barrier['barrier'] <= 0
+    if broke:
+      removeEffect(discordID, barrier)
+    if notes is not None:
+      notes.append(f"{blocked} blocked by {barrier['name']}" + (", it broke" if broke else ""))
+  stance = next((effect for effect in getEffects(discordID, side, unit) if effect.get('storeDamage')), None)
+  stored = round(amount * stance['storeDamage'] / 100) if stance else 0
+  if stored:
+    addStatus(discordID, side, unit, "Stored Rage", addStacks=stored, stackLabel=True)
+    amount -= stored
+    if notes is not None:
+      notes.append(f"{stored} stored as Rage")
+  # SSR AJ's Vim and Vigor: that % of what is left heals the unit's teammates instead (split evenly)
+  share = next((effect for effect in getEffects(discordID, side, unit) if effect.get('shareDamage')), None)
+  allies = [ally for ally in aliveUnits(discordID, side) if ally != unit] if share else []
+  shared = round(amount * share['shareDamage'] / 100) if allies else 0
+  if shared:
+    amount -= shared
+    healed = sum(healUnit(discordID, side, ally, shared / len(allies)) for ally in allies)
+    if notes is not None:
+      notes.append(f"{shared} went to the team as healing (+{healed} HP)")
   return amount
+
+def noteText(notes):
+  return f" ({', '.join(notes)})" if notes else ""
 
 def payHP(discordID, side, unit, amount):
   # hp the user pays for their own move (Eat Note, SMASH! recoil, Indecision), this never knocks them out
@@ -1651,7 +1924,7 @@ def pressAbsorb(discordID):
   foes, info['absorbed'], info['released'] = info['absorbed'], [], True
   for unit, stats in enemies.items():
     base = enemyStats(stats.get('kind', unit))
-    stats.update({stat: base[stat] for stat in ('attack', 'evasion', 'maxEhp')})
+    stats.update({stat: base[stat] for stat in ('attack', 'evasion', 'defense', 'maxEhp')})
     clampHP(discordID, 'enemies', unit)
   for foe, name in getDisplayNames([], foes)['enemies'].items():
     unit = f"Released {foe}"  # its own name could already be in this battle
@@ -1706,6 +1979,10 @@ def abilityStatus(discordID, side, unit, abilityName):
   key = (side, unit, abilityName)
   if key in info['usedOnce']:
     return False, "used"
+  # SSR Hazi's Rage: only 1 move can be used while it lasts
+  locked = next((effect for effect in getEffects(discordID, side, unit) if effect.get('onlyMove')), None)
+  if locked and abilityName != locked['onlyMove']:
+    return False, locked['name']
   readyRound = info['cooldowns'].get(key, 0)
   if readyRound > info['round']:
     return False, f"{readyRound - info['round']}t"
@@ -1766,6 +2043,8 @@ def getBattleSummary(discordID):
         "alive": stats['ehp'] > 0,
         "effects": describeEffects(discordID, side, unit),
         "current": side == 'players' and unit == whosTurn.get(discordID) and not info['result'],
+        # Cheegsprite (enemyStatsShown in utils.py): his stats under his name
+        "stats": {"ATK": stats['attack'], "DEF": stats['defense'], "ACC": stats['accuracy'], "EVA": stats['evasion']} if stats.get('showStats') else None,
       })
     return rows
 
@@ -1799,7 +2078,15 @@ def describeEffects(discordID, side, unit):
     else:
       stacks = f" x{effect['stacks']}" if effect.get('stackLabel') else ""
       melody = f": {effect['melody']}" if effect.get('melody') else ""  # SSR Casey's Refrain: the move that was remembered
-      parts.append(f"{effect['name']}{melody}{stacks}{turns}")
+      if effect.get('grudgeDebuff'):  # SSR Hazi's Grudge: what it costs and who it is against
+        lost = formatStats({code: -amount for code, amount in effect['grudgeDebuff'].items()})
+        melody = f": {lost} vs {displayName(discordID, otherSide(side), effect['grudgeAgainst'])}"
+      # SSR Hazi: Rage's buff (with the atk it gets for his debuffs) and what is left of a Barrier
+      shown = dict(effect.get('stats', {}))
+      if effect.get('atkPerDebuff'):
+        shown['BB'] = shown.get('BB', 0) + effect['atkPerDebuff'] * debuffCount(discordID, side, unit)
+      extra = (f" {formatStats(shown)}" if shown else "") + (f" {effect['barrier']} HP" if effect.get('barrier') else "")
+      parts.append(f"{effect['name']}{melody}{extra}{stacks}{turns}")
   for name, (count, turns) in lingering.items():
     parts.append(f"{name}{f' x{count}' if count > 1 else ''}{turns}")
   return ", ".join(parts)
@@ -1834,6 +2121,11 @@ def writeMoveLog(discordID, move):
     return
   move['logged'] = True
   icon = "🔹" if move['side'] == 'players' else "🔸"
+  if move.get('flavor'):
+    # Cheegsprite's lines: the move's name is the whole line, "🔸 **Cheegsprite** yawns slightly"
+    name = displayName(discordID, move['side'], move['actor'])
+    addLog(discordID, f"{icon} " + move['ability'].replace(name, f"**{name}**", 1))
+    return
   dice = " 🎲" if move.get('lucky') else ""
   line = f"{icon} **{displayName(discordID, move['side'], move['actor'])}** used **{move['ability']}**{dice}"
   if move['parts']:
@@ -1900,6 +2192,7 @@ def getStats(discordID, team, enemies, absorbed=()):
       "evasion": characterAttributes[player.lower()][3],
       "accuracy": characterAttributes[player.lower()][4],
     }
+    allStats['players'][player].update(characterPassives.get(player.lower(), {}))  # SSR Hazi's Grudge (holdGrudge)
 
   for enemy in enemies:
     allStats['enemies'][enemy] = enemyStats(enemy, absorbed)
@@ -1916,8 +2209,13 @@ def enemyStats(enemy, absorbed=()):
     "attack": attack,
     "evasion": evasion,
     "accuracy": enemyAttributes[enemy][5],
-    "moves": enemyAttributes[enemy][3]
+    "moves": enemyAttributes[enemy][3],
+    "defense": defense,
   }
+  if enemy in enemyStatsShown:
+    stats['showStats'] = True  # Cheegsprite: getBattleSummary
+  if enemy in enemyDeathBeams:
+    stats['deathBeam'] = enemyDeathBeams[enemy]  # Cheegsprite: enemyTurn
   if enemy in enemySummons:
     # Garry's Mod: counts the damage he takes so dealDamage knows when to summon
     stats.update(summon=enemySummons[enemy], damageTaken=0, summonCount=0)
@@ -1944,7 +2242,7 @@ def getDisplayNames(team, enemies):
   names = {"players": {}, "enemies": {}}
   for member in team:
     rarity, _, base = member.partition('_')
-    names['players'][member] = f"{rarity.upper()} {base.capitalize()}" if base else member
+    names['players'][member] = f"{rarity.upper()} {base.upper() if len(base) <= 2 else base.capitalize()}" if base else member  # "SSR AJ"
   for enemy in enemies:
     base = enemy.rstrip("0123456789")
     sameKind = [other for other in enemies if other.rstrip("0123456789") == base]

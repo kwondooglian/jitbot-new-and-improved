@@ -31,11 +31,11 @@ DAILY_COOLDOWN_HOURS = 24   # how long players have to wait between claims
 STREAK_GRACE_HOURS = 48     # waiting longer than this between 2 claims breaks the streak (back to day 1)
 
 DAILY_REWARDS = {
-    1: {"grist": 10},
-    2: {"grist": 10},
-    3: {"grist": 10},
-    4: {"grist": 20},
-    5: {"grist": 20},
-    6: {"grist": 20},
+    1: {"grist": 30},
+    2: {"grist": 30},
+    3: {"grist": 30},
+    4: {"grist": 50},
+    5: {"grist": 50},
+    6: {"grist": 50},
     7: {"character": "sr_noah", "rolls_instead": 10},   # [S'all Good, Man] Noah Cave, or 10 rolls
 }

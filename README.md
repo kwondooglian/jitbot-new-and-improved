@@ -70,6 +70,7 @@ Good to know:
  - All banners share the same rolls.
  - Adding a new character to utils.py doesn't put it on any banner by itself. Add it to a banner's contents too. The console warns you about any character that isn't on a banner.
  - Secret characters like sssr_max are left out of every banner until you turn them on (see A Few Final Notes above).
+ - Ungettable characters (**ungettableChar** in utils.py, like ssr_hazi) are never on a banner, and the console doesn't warn about them. To give one to a player, add it to their **inventory** in Compass (like `ssr_hazi: 1`). To make one gettable, take it out of ungettableChar and add it to a banner.
 
 ## Items
 Players buy items with **Grist** in **/item store**, put one in their team's item slot with **/item equip**, and check it with **/item show**. The equipped item helps the whole team in every battle. Every /item reply is only visible to the player who used the command.
@@ -88,7 +89,7 @@ Players buy items with **Grist** in **/item store**, put one in their team's ite
 | Noah's Larpometer | 65 | +10% Grist for every battle your team wins (rounded up), but nobody's HP can be seen during battles |
 | Samsung Camera | 40 | The enemy team skips its first turn of each battle |
 | Huawei Laptop | Not sold | Your whole team skips its first 3 turns of each battle, then gets +25% ATK, 25% less damage taken and +25% ACC for the rest of the battle. Has a 10% chance to drop when you beat Garry's Mod |
-| Ultimate Weapon | Not sold | Adds an **Absorb** button to battles (explained below). Has a 20% chance to drop when you beat the Heroes of Legend |
+| Ultimate Weapon | Not sold | Adds an **Absorb** button to battles (explained below). Has a 20% chance to drop when you beat the Heroes of Legend (that fight is commented out right now, so it can't drop) |
 
 How items work:
  - A player can own one of each item. Equipping doesn't use the item up, and swapping puts the old item back with their other items.
@@ -96,6 +97,7 @@ How items work:
  - EVA and ACC bonuses are added onto the % chance, the same way ability buffs work. A "turn" is one full round of a battle.
  - Item bonuses only exist during battles. They are never saved onto the characters.
  - Items don't work in the Heroes of Legend fight (**noItems** in **enemyGroups**, utils.py). The Heroes also get the first turn there (**goesFirst**).
+ - The Heroes of Legend fight is commented out in **battleCategories** (utils.py), so nobody can fight them right now. Everything about them is still there (**enemyGroups**, their stats and moves, the Ultimate Weapon), putting "Heroes of Legend" back in the Bosses list brings the fight back.
 
 **The Ultimate Weapon** shows an **Absorb** button in battles while it is equipped. Absorb wins the fight on the spot, with the normal Grist, drops and boss wins, and every enemy that was still standing goes into the weapon. As long as they are in there, all enemies in that player's battles get their base ATK, DEF and EVA added on (no HP or ACC), even when the weapon isn't equipped. The weapon holds one fight's enemies at a time, so the button turns into **Release**. Release puts them into the current fight at full HP and takes their stats off the other enemies again. Winning that fight empties the weapon. Losing, retreating or timing out puts them back in. After a Release, Absorb works again from the next battle. What is in the weapon is saved as **absorbed** on the player's inventory document.
 
@@ -115,11 +117,13 @@ Players earn Grist by **winning** a /battle. Losing, retreating or letting the b
 | Draconian Dignitary | 35 |
 | Courtyard Droll | 30 |
 | Hegemonic Brute | 45 |
-| Heroes of Legend (John, Rose, Dave and Jade) | 0 |
+| Heroes of Legend (John, Rose, Dave and Jade, can't be fought right now) | 0 |
 | Garry's Mod | 50 |
 
 Players can spend Grist on items, or on rolls with the **Buy a Roll** button in /item store. A roll costs 15 Grist and they can buy as many as they like. To change the price, edit **rollPrice** in utils.py and restart the bot.
 The **Buy 10 Rolls** button gives 10 rolls for 135 Grist, also as many times as they like. To change it, edit **rollBundleAmount** and **rollBundlePrice** in utils.py and restart the bot.
+
+**The Grist Cache:** a player can only get **3000** Grist from battles every **12 hours** (counted from the first Grist they get after it empties). Players don't see it until it is full. After that, wins give no Grist and say when the cache empties. Item drops and everything else still work, and daily rewards don't count. To change it, edit **GRIST_CACHE_LIMIT** and **GRIST_CACHE_HOURS** in utils.py and restart the bot. A player's cache is saved on their inventory in MongoDB (**grist_cache**, and **grist_cache_empties** as a unix time), deleting both empties it.
 
 To change the battle amounts, edit **gristRewards** in utils.py (search for it with CTRL + F) and restart the bot. A new enemy needs a line there too, otherwise beating it gives 0 Grist and the console says so. It also has to be added to a category in **battleCategories** (utils.py), otherwise it doesn't show up in /battle.
 
@@ -200,6 +204,14 @@ Good to know:
  - Don't rename an item that people already own. Players' items are saved by name, so they would lose it.
  - A brand-new kind of effect (something none of the effects above can do) needs code in item_helper.py and battle.py first.
  - The store can show up to 23 items, because Discord allows 25 buttons and two of them are Buy a Roll and Buy 10 Rolls.
+
+## Trading
+**/trade** gives characters to another player, and can ask for some of theirs back:
+ - **user**: who to trade with. **char** and **quantity**: the character you give and how many (the menu shows the characters you own).
+ - **expect** and **expectquantity**: the character you want back and how many. Pick **None** in expect for a gift (expectquantity is left empty then). Leaving expectquantity empty asks for 1.
+ - Example: `/trade user:Friend01 char:[Rewind] Abraize Masood quantity:1 expect:[Sworn Protectorate of Creation] Jayden Ceballos expectquantity:1`
+
+The other player gets the request in a **DM** with a green **Yes** and a red **No** button (Discord only shows ephemeral messages to the person who used the command, so a DM is the private way to reach them). If their DMs are closed it goes in the channel instead, and only they can press the buttons. No changes the message to "The trade request was denied." Yes swaps the characters straight away. Both players' characters are checked again at that moment, so if either one doesn't have them anymore nothing is traded. A request expires after 10 minutes (**TRADE_TIMEOUT** in main.py), and the sender is told how it went. A character someone trades away completely also comes off their team.
 
 ## Daily rewards
 Players can use **/daily** once every 24 hours. Every claim moves them one day along a 7 day streak, and after day 7 it starts again at day 1. If more than 48 hours pass between two claims, the streak breaks and they go back to day 1. Every /daily reply is only visible to the player who used it.

@@ -14,14 +14,20 @@ maxChar = ["r_max", "sssr_max"]
 binktopChar = ["sr_binktop"]
 caseyChar = ["ssr_casey"]
 stevenChar = ["ssr_steven"]
+haziChar = ["ssr_hazi"]
+samChar = ["ssr_sam"]
+ajChar = ["ssr_aj"]
 '''
 
 # Characters that exists here are every character in the game but in each section
 rChar = ["r_abraize", "r_abraize2", "r_trey", "r_noah", "r_freeman", "r_stephen", "r_homestuck", "r_max", "r_jaiden", "r_freeman2"]
 srChar = ["sr_freeman", "sr_stephen", "sr_homestuck", "sr_abraize", "sr_trey", "sr_noah", "sr_binktop"]
 ssrChar = ["ssr_abraize", "ssr_trey", "ssr_jayden"]
-specialChar = ["ssr_scottie", "ssr_casey", "ssr_steven"]
+specialChar = ["ssr_scottie", "ssr_casey", "ssr_steven", "ssr_hazi", "ssr_sam", "ssr_aj"]
 secretChar = ["sssr_max"]
+# Characters nobody can get: they are never on a banner (the console doesn't warn about them either), an admin can still
+# give one to a player in Compass (in their inventory). Their rarity comes from the lists above
+ungettableChar = []
 
 # Character Titles for displaying to user
 characterTitles = {
@@ -48,6 +54,9 @@ characterTitles = {
     "sr_binktop": "[Saviour of the Digital Realm] Binktop",
     "ssr_casey": "[Even if I don't have to, I will] Casey Cranberry",
     "ssr_steven": "[Reopen Old Wounds] Steven Toony",
+    "ssr_hazi": "[Bound by Fury] Hazi Garcia",
+    "ssr_sam": "[Take that Chance] Sam Whilson",
+    "ssr_aj": "[Strength in Solitude] AJ",
     "sssr_max": "[???] ???"
 }
 
@@ -94,7 +103,10 @@ characterImages ={
     "r_freeman2": "./graphics/battle/r_freeman2.png",
     "sr_binktop": "./graphics/battle/sr_binktop.png",
     "ssr_casey": "./graphics/battle/ssr_casey.png",
-    "ssr_steven": "./graphics/battle/ssr_steven.png"
+    "ssr_steven": "./graphics/battle/ssr_steven.png",
+    "ssr_hazi": "./graphics/battle/ssr_hazi.png",
+    "ssr_sam": "./graphics/battle/ssr_sam.png",
+    "ssr_aj": "./graphics/battle/ssr_aj.png"
 }
 enemyImages = {
     "RuffianBack": "./graphics/battle/ruffianBack.png",   # file names match the capital letters of the real files
@@ -113,7 +125,8 @@ enemyImages = {
     "John": "./graphics/battle/john.png",
     "Rose": "./graphics/battle/rose.png",
     "Dave": "./graphics/battle/dave.png",
-    "Jade": "./graphics/battle/jade.png"
+    "Jade": "./graphics/battle/jade.png",
+    "Cheegsprite": "./graphics/battle/cheegsprite.png"
 }
 
 # Character Banner GIFs
@@ -133,7 +146,7 @@ SR_ABRAIZE_GIF = "https://media.discordapp.net/attachments/907662210619289600/14
 SSR_ABRAIZE_GIF = "https://media.discordapp.net/attachments/796742546910871562/1453592615822950450/SSR_ABRAIZE.gif?ex=6955435e&is=6953f1de&hm=ef8fb3a6bcb7f6fccec9f36850b8b8d3954a9bfc118843171d03fdf9af369e68&=&width=678&height=438"
 R_TREY_GIF = "https://media.discordapp.net/attachments/1426812344549380136/1442262950055251978/R_TREY.gif?ex=692aba4b&is=692968cb&hm=6467f2663cac2d80ffd3f61f9de3436133557568e4b00cec63ee4cbdb1d6da40&=&width=813&height=524"
 SR_TREY_GIF = "https://media.discordapp.net/attachments/907662210619289600/1442648569579307180/SR_TREY.gif?ex=6941396e&is=693fe7ee&hm=d12a52705f4952d3860d273dcce43f3598f971d5d581209f61fd46108823194d&=&width=813&height=524"
-SSR_TREY_GIF = "https://media.discordapp.net/attachments/1426812344549380136/1438298186409185393/SSR_TREY.gif?ex=692ace51&is=69297cd1&hm=705ffe6482d8c46a88742a82e6565c28ff53cbba9ea15eebe990dfacde708469&=&width=813&height=524"
+SSR_TREY_GIF = "https://media.discordapp.net/attachments/1426812344549380136/1514486118433689761/SSR_TREY_2.gif?ex=6b09069c&is=6b07b51c&hm=0630b71e3bef09de9f727928c449ea81bb0600f8c05ff7e93def39b164cc731d"
 R_NOAH_GIF = "https://media.discordapp.net/attachments/1426812344549380136/1438298195829719193/R_NOAH.gif?ex=692ace54&is=69297cd4&hm=a4ab137787708b382bd26b0659a39b768dece0b7d0eb03898b4fe4b180428133&=&width=601&height=438"
 R_NOAH2_GIF = "https://cdn.discordapp.com/attachments/907662210619289600/1572809217637621830/SR_NOAH_3.gif?ex=6affb83a&is=6afe66ba&hm=cd228f4e33d18f6ec0f959a5bb3a79fc35dcbe6c22fddb36663aed0f72f05298&"
 R_FREEMAN_GIF = "https://media.discordapp.net/attachments/1426812344549380136/1442262942660952268/R_FREEMAN.gif?ex=692aba49&is=692968c9&hm=3f1edc05a01b0c793ab7ddfe3519054630c1523e68b5c29ec5d4be6624d0e1c0&=&width=813&height=524"
@@ -148,9 +161,12 @@ R_HOMESTUCK_GIF = "https://media.discordapp.net/attachments/907662210619289600/1
 R_MAX_GIF = "https://media.discordapp.net/attachments/907662210619289600/1572833434357727273/R_MAX2.gif?ex=6affcec8&is=6afe7d48&hm=e52418210d467478e525be4e53f2c69e93381a93178ec72f27427d9ffb7f2005"
 R_JAIDEN_GIF = "https://media.discordapp.net/attachments/907662210619289600/1572833434643202190/R_JAIDEN.gif?ex=6affcec8&is=6afe7d48&hm=2734c1b5863d9073f6402b039175ba1e8a9f77356c484ef07962dffd7b6f7933"
 R_FREEMAN2_GIF = "https://cdn.discordapp.com/attachments/907662210619289600/1573984017836150864/R_FREEMAN2.gif?ex=6b03fe59&is=6b02acd9&hm=bcd9fe7a84ee5e7f70eb12a3522b77619be63699e0ce18d87219f6d52b28d46e&"
-SSR_CASEY_GIF = "https://media.discordapp.net/attachments/907662210619289600/1468808958016880904/SSR_CASEY_AGAIN.gif?ex=6b05abb0&is=6b045a30&hm=8c9e5aa0f30b25727c0ae6efbc1b75d269288981deb83b16f77c64a7ae9a3f0e"  # put the link to the gif here
-SSR_STEVEN_GIF = "https://media.discordapp.net/attachments/1426812344549380136/1456530363277906000/SSR_STEVEN.gif?ex=6b05d35b&is=6b0481db&hm=10597e416aba519858b7bb20ff686cd77a5b4cc7b22dffc6c5d4a0d438762f8f"  # put the link to the gif here
+SSR_CASEY_GIF = "https://media.discordapp.net/attachments/907662210619289600/1468808958016880904/SSR_CASEY_AGAIN.gif?ex=6b05abb0&is=6b045a30&hm=8c9e5aa0f30b25727c0ae6efbc1b75d269288981deb83b16f77c64a7ae9a3f0e"  
+SSR_STEVEN_GIF = "https://media.discordapp.net/attachments/1426812344549380136/1456530363277906000/SSR_STEVEN.gif?ex=6b05d35b&is=6b0481db&hm=10597e416aba519858b7bb20ff686cd77a5b4cc7b22dffc6c5d4a0d438762f8f"  
 SR_BINKTOP_GIF = "https://cdn.discordapp.com/attachments/907662210619289600/1573813352096989287/SR_BINKTOP.gif?ex=6b035f67&is=6b020de7&hm=4a67c5ce7dd236e655fecd00395fac6965e21b6c082a1a8f7a71d4029e412791&"
+SSR_HAZI_GIF = "https://media.discordapp.net/attachments/907662210619289600/1442919287407771658/SSR_HAZI.gif?ex=6b0cff8e&is=6b0bae0e&hm=82a191c7cbc612f14eacfa8802dbe9e188ae00bab753cc12c992e8b968689c2d"  # no gif yet: his /char card has no picture until a link is put here
+SSR_SAM_GIF = "https://media.discordapp.net/attachments/907662210619289600/1455096429449056418/SSR_SAM.gif?ex=6b0d2227&is=6b0bd0a7&hm=143b0a59d12893703a7d8b041c5e48dd12d9e7242c80754da7545318900899a6"  # no gif yet: his /char card has no picture until a link is put here
+SSR_AJ_GIF = "https://media.discordapp.net/attachments/907662210619289600/1443489208336646164/SSR_AJ.gif?ex=6b0d1816&is=6b0bc696&hm=5d99e051fdac6df69e94989abde991dd9c5259f2c3d850679d47713512683601"  # no gif yet: his /char card has no picture until a link is put here
 
 
 
@@ -171,7 +187,8 @@ enemySpots = {
     "John": (0, 221),
     "Rose": (0, 212),
     "Dave": (20, 115),
-    "Jade": (30, 125)
+    "Jade": (30, 125),
+    "Cheegsprite": (20, 77)    # his picture is 342 tall, this puts his feet on the bottom like the others
 }
 
 # Enemies that get summoned during a battle (Garry's Mod's Addonshields) are drawn onto the battle screen when they show up:
@@ -203,10 +220,11 @@ enemyAttributes = {
     "Draconian Dignitary": [1000, 35, 40, 3, 4, 95, "Cue Whack, Deal 50% more damage and stun the party member who was hit for 1 turn", "Careful Planning, Always goes first, his next move is guaranteed to hit and deals 75% more damage", "Cue Swipe, Attack all party members"],
     "Courtyard Droll": [550, 30, 15, 3, 35, 80, "Bull Penis Cane, 3 swipes at 1 party member: the 1st always hits, the 2nd has a 75% chance and the 3rd 50%", "Scamper, -20% acc for every party member for 2 turns", "Passive: Hidden C4, Once he drops below half HP it blows up: everyone on the battlefield takes 25% of their max HP, including himself"],
     "Hegemonic Brute": [1750, 55, 70, 2, 0, 75, "Smash, Rear up for 1 turn then smash all party members for full atk", "Unforeseen Bite, Bite 1 party member for 40 damage + 10% of their max HP and apply 2 stacks of bleed (-3% hp each, not if they already have 2)", "Trusty Axe, Attack all party members for 50% of atk"],
-    "John": [425, 40, 35, 2, 75, 50, "Scarf Swipe, Basic attack", "Pop-O-Matic Vrillyhoo Hammer, 50 damage to 1 party member + 1 of 8 random effects: nothing / 2 stacks of bleed / -15% atk / -15% def / -15% eva / -15% acc / stun / heal himself for the damage done", "Windy Thing, Every 4 turns: 15% of max HP damage and -30% acc for 3 turns to all party members"],
-    "Rose": [375, 25, 35, 2, 10, 100, "Needlewand, Ranged basic attack", "Quill of Echidna, Ranged attack for 40 true damage, ignores the HP that comes from def", "Lessons in Showmanship, When 1 of her allies or herself has more than 4 different debuffs: clears all debuffs on all of them", "Passive: Premonition, Every 6 turns the party can't choose their moves, everyone uses their basic attack", "Passive: Foresight, Her attacks always land and she can't get acc debuffs", "Passive: When she is defeated, all party members get -100% acc for 1 turn"],
-    "Dave": [700, 70, 50, 2, 5, 90, "1/2Sword Swipe, Attack all party members and apply 1 stack of freeze for 2 turns (3 stacks = frozen, they skip their next turn)", "Record Scratch, +25% atk and def for himself and all his allies until the end of the next turn, and all their attacks land", "Passive: Rewind, If an ally takes more than 150 damage in 1 turn, he clears all debuffs and heals himself and all his allies for that much right away", "Passive: His allies can't die from Burn / Bleed or from a move that makes him Rewind while he is standing, he rewinds them to 150 HP instead", "Passive: Moves that deal 250 or more damage to an enemy are negated and whoever used it gets 1 stack of freeze", "Passive: When he is defeated, +50% def for all his allies and -50% def for all party members for 3 turns"],
-    "Jade": [500, 35, 40, 2, 8, 90, "Distort, Attack all party members for 50% of atk", "Sucker Punch, 15 damage to 1 party member, can't miss and stuns them for 1 turn", "Radioactive Spatial Rift, 3 stacks of bleed (-3% hp each) for all party members", "Spatial Shuffle, Every 3 turns: puts the party in a random order", "Passive: When she is defeated, a Doggysplosion deals 25% of max HP to all party members"]
+    "John": [525, 80, 55, 2, 75, 50, "Scarf Swipe, Basic attack", "Pop-O-Matic Vrillyhoo Hammer, 50 damage to 1 party member + 1 of 8 random effects: nothing / 2 stacks of bleed / -15% atk / -15% def / -15% eva / -15% acc / stun / heal himself for the damage done", "Windy Thing, Every 4 turns: 15% of max HP damage and -30% acc for 3 turns to all party members"],
+    "Rose": [875, 85, 65, 2, 10, 100, "Needlewand, Ranged basic attack", "Quill of Echidna, Ranged attack for 40 true damage, ignores the HP that comes from def", "Lessons in Showmanship, When 1 of her allies or herself has more than 4 different debuffs: clears all debuffs on all of them", "Passive: Premonition, Every 6 turns the party can't choose their moves, everyone uses their basic attack", "Passive: Foresight, Her attacks always land and she can't get acc debuffs", "Passive: When she is defeated, all party members get -100% acc for 1 turn"],
+    "Dave": [1700, 140, 120, 2, 5, 90, "1/2Sword Swipe, Attack all party members and apply 1 stack of freeze for 2 turns (3 stacks = frozen, they skip their next turn)", "Record Scratch, +25% atk and def for himself and all his allies until the end of the next turn, and all their attacks land", "Passive: Rewind, If an ally takes more than 150 damage in 1 turn, he clears all debuffs and heals himself and all his allies for that much right away", "Passive: His allies can't die from Burn / Bleed or from a move that makes him Rewind while he is standing, he rewinds them to 150 HP instead", "Passive: Moves that deal 250 or more damage to an enemy are negated and whoever used it gets 1 stack of freeze", "Passive: When he is defeated, +50% def for all his allies and -50% def for all party members for 3 turns"],
+    "Jade": [1200, 35, 40, 2, 8, 90, "Distort, Attack all party members for 50% of atk", "Sucker Punch, 15 damage to 1 party member, can't miss and stuns them for 1 turn", "Radioactive Spatial Rift, 3 stacks of bleed (-3% hp each) for all party members", "Spatial Shuffle, Every 3 turns: puts the party in a random order", "Passive: When she is defeated, a Doggysplosion deals 25% of max HP to all party members"],
+    "Cheegsprite": [1000000, 50, 50, 1, 5, 90, "Dialogue, 1 of his 10 lines at random every turn, they do nothing"]
 }
 
 # Enemies that blow up the first time they drop below "belowHP" % of their max hp (the Courtyard Droll's Hidden C4): everyone on
@@ -247,6 +265,18 @@ enemyLastWords = {
     "Jade": {"text": "goes out in a Doggysplosion", "percentMaxHP": 25},
 }
 
+# Enemies whose ATK, DEF, ACC and EVA are shown under their name in the battle embed the whole fight (Cheegsprite, nobody else)
+enemyStatsShown = ["Cheegsprite"]
+# Enemies with a secret Ultimate (Cheegsprite's Super Death Beam Laser): every enemy turn there is a "chance" % that it goes off and
+# the whole team goes down right away, nothing stops it (stats, statuses, moves, skipped turns). The chance doesn't add up from turn
+# to turn, and players never see it anywhere
+enemyDeathBeams = {
+    "Cheegsprite": {"name": "Super Death Beam Laser", "chance": 0.5},
+}
+# Fights where the Ultimate Weapon is off (/battle enemy names): no Absorb / Release button even when it is equipped, and the foes
+# inside it don't make the enemies stronger in this fight (they stay inside it). Every other item still works
+ultimateWeaponOff = ["Cheegsprite"]
+
 # Enemies that steal Grist (the Conquistador's Loot & Pillage): every party member that goes down while this enemy is standing
 # takes that much Grist from the player. Beating the battle gets all of it back, losing / retreating / timing out loses it
 enemyLoot = {
@@ -270,8 +300,11 @@ enemyGroups = {
 # (a new enemy has to be added to one of these, otherwise nobody can fight it. John, Rose, Dave and Jade are only in Heroes of Legend)
 battleCategories = {
     "Dersites": ["Ruffian", "Grunt", "Spearman", "Agent", "Teniente", "Conquistador"],
-    "Bosses": ["Jack Noir", "Draconian Dignitary", "Courtyard Droll", "Hegemonic Brute", "Heroes of Legend"],
+    # "Heroes of Legend" is commented out of the Bosses, so nobody can fight them right now (everything about them is still here,
+    # put it back in the list to bring the fight back)
+    "Bosses": ["Jack Noir", "Draconian Dignitary", "Courtyard Droll", "Hegemonic Brute"],  # , "Heroes of Legend"
     "Event Characters": ["Garry's Mod"],
+    "Training": ["Cheegsprite"],
 }
 
 # Grist the player gets for WINNING a /battle (losing, retreating or timing out gives nothing)
@@ -283,14 +316,15 @@ gristRewards = {
     "Spearman": 7,
     "Agent": 9,
     "Grunt": 15,
-    "Jack Noir": 40,
-    "Draconian Dignitary": 50,
-    "Courtyard Droll": 30,
-    "Hegemonic Brute": 35,
+    "Jack Noir": 30,
+    "Draconian Dignitary": 35,
+    "Courtyard Droll": 20,
+    "Hegemonic Brute": 25,
     "Heroes of Legend": 0,
     "Garry's Mod": 50,
     "Teniente": 18,
     "Conquistador": 22,
+    "Cheegsprite": 0,
 }
 # Bosses: once a player has beaten a boss BOSS_FULL_REWARD_WINS times, that boss only gives them half Grist (rounded up)
 # for BOSS_HALF_REWARD_HOURS hours, after that their wins against it count from 0 again
@@ -299,6 +333,12 @@ gristRewards = {
 bossEnemies = ["Jack Noir", "Draconian Dignitary", "Courtyard Droll", "Hegemonic Brute", "Garry's Mod"]
 BOSS_FULL_REWARD_WINS = 5
 BOSS_HALF_REWARD_HOURS = 24
+# The Grist Cache: a player can only get GRIST_CACHE_LIMIT Grist from winning battles, then it empties GRIST_CACHE_HOURS hours
+# after the first Grist that went in it. Players never see it until it is full, after that their wins give no Grist until it
+# empties (item drops and everything else still work). Daily rewards don't count.
+# (saved on their inventory document in MongoDB: "grist_cache" = Grist in it, "grist_cache_empties" = when it empties)
+GRIST_CACHE_LIMIT = 3000
+GRIST_CACHE_HOURS = 12
 
 # How much Grist 1 roll costs in /item store (a whole number above 0)
 rollPrice = 15
@@ -314,7 +354,7 @@ characterAttributes = {
     "ssr_abraize": [400, 35, 35, 3, 90, "Accelerated Punch", "Fast Forward", "Rewind", "Universal Stabilizer"],
     "r_trey": [150, 12, 8, 3, 90, "Punch", "Irish Goodbye", "Cheesy Fries"],
     "sr_trey": [250, 15, 20, 3, 75, "Punch", "Drowsy", "Whispers from Beyond"],
-    "ssr_trey": [425, 30, 25, 30, 90, "Void Doohickey", "Cloak and Dagger", "Shroud", "Reality Sink"],
+    "ssr_trey": [425, 30, 25, 15, 90, "Void Doohickey", "Cloak and Dagger", "Shroud", "Reality Sink"],
     "r_noah": [125, 10, 8, 3, 90, "Punch", "Fiddle", "Bo"],
     "sr_noah": [180, 15, 8, 3, 92, "Gavel Strike", "Mock", "Defense Lawyer"],
     "r_freeman": [100, 8, 8, 10, 90, "Slap", "Ponder", "SMASH!"],
@@ -331,6 +371,9 @@ characterAttributes = {
     "sr_binktop": [270, 20, 25, 0, 90, "Viruslash", "McAfee 265+ Antivirus Shield", "Premium Subscription Malware Annihilating Slash"],
     "ssr_casey": [325, 20, 30, 5, 95, "Music Box", "Ballad of Fortune", "Refrain", "Grand Finale"],
     "ssr_steven": [210, 45, 19, 5, 90, "Wrathful Swipe", "Gussy Charge", "Ragebait", "Reopen Old Wounds"],
+    "ssr_hazi": [450, 30, 40, 0, 90, "Retaliatory Slash", "Defiance", "Retribution", "Abandonment"],
+    "ssr_sam": [400, 30, 50, 5, 95, "Cranial Cutter", "Mind Palace", "Branching Pathways", "Take that Chance"],
+    "ssr_aj": [480, 25, 50, 5, 90, "Lifespear", "Vim and Vigor", "Vitality", "Rooted in the Earth"],
     "sssr_max": ["?", "??", "???", "???", "???", "???", "???", "???", "???", "?????"]
 }
 
@@ -450,6 +493,8 @@ characterAttributes = {
 #   "failText" = what the battle log says when an Option O "chance" move doesn't work
 #   "parry": {"buff", "counter"} = buff + Parry on yourself for "turns", every attack that lands on you gets the "counter" move back,
 #            with Option G the picked teammate is defended (single target attacks on them hit you instead) (SR Binktop's Antivirus Shield)
+#   "defend" = with Option G the picked teammate is defended for "turns" (single target attacks on them hit you instead), like
+#            "parry" does but without the Parry (SSR Hazi's Retribution)
 #   "windUp": "status name" = enemies only: using the move just winds up (shown as that status) and ends the enemy's turn,
 #            the move really happens at the start of its next turn, "windUpText" / "releaseText" = the battle log (Garry's Mod's Addon-Smash!)
 #   "channel": {"skipTurns", "damage", "percentMaxHP", "stunTurns"} = Channeling: your next "skipTurns" turns are skipped and getting hit
@@ -463,12 +508,40 @@ characterAttributes = {
 #   "endsTurn" = enemies only: using the move ends the enemy's turn, its other moves that turn don't happen (the Teniente's Riposte)
 #   "shuffleTeam" = enemies only: the party's turn order gets randomized (Jade's Spatial Shuffle)
 #   "useWhenReady" = enemies only: never picked at random, it is the enemy's first move on every turn it can be used (John's Windy Thing)
+#   "flavor" = enemies only: the move does nothing, its name is the whole line in the battle log (Cheegsprite's lines)
 #   "cleanseTeam" = clears all debuffs (and Burn / Bleed) on the user's whole team (Rose's Lessons in Showmanship)
 #   "moreDebuffsThan" = can only be used while 1 member of the user's team has more different debuffs than that: every move that debuffed
 #            them counts as 1, and so do Burn and Bleed no matter how many stacks (Rose's Lessons in Showmanship)
 #   "debuffSource": "name" = the Option E debuff counts as coming from that instead of the move (so different ones from 1 move add up)
 #   "nextMove": [move names] = enemies only: the enemy's next move is one of these (picked at random), even when it is
 #            next turn (Code of Honour -> Thrust, the Conquistador's Battle Cry -> Stab or Slash)
+#   "vsGrudge" = that many times the damage on a target with a Grudge (SSR Hazi's Retaliatory Slash, characterPassives gives Grudges)
+#   "usesStoredRage" = the user's Stored Rage (from "stance") is dealt on top of the damage of the first hit that lands, then it is used up
+#   "barrier": {"percentMaxHP", "counter"} = with Option D: a Barrier of that % of the user's max hp for "turns", it takes damage before
+#            hp does (Burn and Bleed too), and an attack that breaks it gets the "counter" move back from the user, once per attack
+#            (SSR Hazi's Defiance)
+#   "stance": {"name", ...} = a stance for "turns" that skips the user's turns, while it lasts:
+#            "storePercent" = that % of the damage they take is stored as Stored Rage instead of coming off their hp (SSR Hazi's Retribution),
+#            "counter" = every attack that lands on them gets that move back, "teamDebuffResist" = debuffs from the other side are that %
+#            weaker on their whole team (like "debuffResist"), "stopsTicks" = Burn / Bleed don't hurt them (SSR Sam's Branching Pathways)
+#   "rage": {"buff", "barrier", "atkPerDebuff", "grudgeTurns", "counter"} = Rage for "turns": the buff, a Barrier of that much hp,
+#            that % more atk for every different debuff on the user, they can only use the "counter" move and the first hit each enemy
+#            lands on them every turn gets it back, and every enemy gets a Grudge for "grudgeTurns" (SSR Hazi's Abandonment)
+#   "confuse": {"name", "chance", "max", "turns"} = a hit that lands gives the target a stack of that status for "turns" ("max" stacks at
+#            most), every stack is a "chance" % that it is too confused to do anything on its turn (SSR Sam's Cranial Cutter: Indecision)
+#   "debuffResist" = with Option D: for "turns", debuffs from the other side are that % weaker on the targets (stat debuffs take off less,
+#            Burn / Bleed do less damage), more than 1 of these multiply: 2 halves = a quarter (SSR Sam's Mind Palace)
+#   "takeChance": {"enemyBuff", "buffMultiplier", "immuneTurns"} = the rest of the team's turn is skipped and the enemies take their turn
+#            right now with "enemyBuff", then every debuff on the team is cleared, their buffs are "buffMultiplier" times as strong, they
+#            can't be debuffed for "immuneTurns", and the team starts the next turn from the top (SSR Sam's Take that Chance)
+#   "lifeforce": {"name", "percent", "turns"} = a hit that lands gives the user that status for "turns": at the end of every turn the
+#            teammate with the lowest % of their hp heals "percent" of their max hp (SSR AJ's Lifespear)
+#   "shareDamage" = for "turns", that % of the damage the user takes is split between their teammates as healing instead of hurting
+#            the user (SSR AJ's Vim and Vigor)
+#   "thorns": {"percent", "turns"} = Thorns on the user's team (whole team with Option C): that % of the damage of every hit that lands
+#            on them goes back at the attacker (SSR AJ's Rooted in the Earth)
+#   "rescue": {"below", "heal"} = with a Regeneration (Option M): a teammate below "below"% hp heals "heal"% of their max hp right away
+#            instead of getting the Regeneration (SSR AJ's Rooted in the Earth)
 
 # Options D and E are Basic buffs meaning they only change the 5 main stats of HP, Attack, Defense, Evasion, and Accuracy
 # These are the stat codes used inside "buff" / "debuff":
@@ -481,6 +554,13 @@ statNames = {"AA": "HP", "BB": "ATK", "CC": "DEF", "DD": "ACC", "EE": "EVA"}
 
 # The Skip button in /battle: an Option Z move, so the current character does nothing and the next one goes
 skipMove = ['Z', {"skipText": "and stood idle, boggling vacantly at the enemy"}]
+
+# Passives of the party's characters, they work in every battle the character is in
+#   "grudgeTurns" = the last enemy to hit them holds a Grudge for that many turns ("vsGrudge" moves do more damage to it, SSR Hazi)
+#   "grudgeDebuff": {stat: %} = an enemy with a Grudge against them has that much less of those stats when it goes for them (only them)
+characterPassives = {
+    "ssr_hazi": {"grudgeTurns": 1, "grudgeDebuff": {"BB": 15, "DD": 15}},
+}
 
 # Abilities Moveset + Options for abilities (what every move does is written in the /char embeds in main.py)
 characterAbilities = {
@@ -508,10 +588,10 @@ characterAbilities = {
     "Accelerated Punch": ['A', 'F', 'I', {"stacks": {"name": "Accelerated", "add": 1, "max": 10,
                                                      "perStack": {"BB": 10}, "resetOnOtherMove": True}}],
     # +5% acc, +40% atk, +15% def for the team for 1 turn and you go again straight away, 5 turn cooldown
-    "Fast Forward": ['C', 'D', 'H', {"buff": {"DD": 5, "BB": 40, "CC": 15}, "turns": 1, "extraTurn": True, "cooldown": 5}],
-    "Rewind": ['H', 'J', {"cooldown": 3}],                          # Team goes back to how it was last turn, 3 turn cooldown
+    "Fast Forward": ['C', 'D', 'H', {"buff": {"DD": 5, "BB": 40, "CC": 15}, "turns": 1, "extraTurn": True, "cooldown": 2}],
+    "Rewind": ['H', 'J', {"cooldown": 4}],                          # Team goes back to how it was last turn, 3 turn cooldown
     # Ultimate: the team can't be debuffed, +50% atk for 5 turns and everyone heals 250 hp, once per battle
-    "Universal Stabilizer": ['C', 'D', {"buff": {"BB": 50}, "turns": 5, "debuffImmune": True, "healHP": 250, "once": True}]
+    "Universal Stabilizer": ['C', 'D', {"buff": {"BB": 50}, "turns": 4, "healHP": 200, "once": True}]
   },
   "r_trey": {
     "Punch": ['A', 'F'],                                            # Flat Damage using Attack Stat
@@ -581,9 +661,8 @@ characterAbilities = {
       ['B', 'E', {"debuff": {"BB": 20, "CC": 20}, "turns": 2}],
       [{"selfDamage": 1}]
     ]}],
-    # Ultimate: Regeneration (5% hp every turn) for the team and Warped (-25% acc, -35% max hp, -25% def) on all enemies for 5 turns
-    "Genesis": ['B', 'C', 'E', 'M', {"lingering": {"name": "Regeneration", "percent": 5, "turns": 7, "heal": True},
-                                     "debuff": {"DD": 25, "AA": 35, "CC": 25}, "debuffName": "Warped", "turns": 5, "once": True}]
+    # Ultimate: Warped (-25% acc, -35% max hp, -25% def) on all enemies for 5 turns
+    "Genesis": ['B', 'E', {"debuff": {"DD": 25, "AA": 30, "CC": 25}, "debuffName": "Warped", "turns": 4, "once": True}]
   },
   "sr_homestuck": {
     "Impractical Assailants": ['A', 'F', 'O', {"dice": [6, 10]}],  # Roll a die, 10 damage for every number rolled
@@ -674,6 +753,52 @@ characterAbilities = {
     # then 2 stacks of Bleed (3% of max hp, like Jack Noir's) on all enemies
     "Reopen Old Wounds": ['B', 'M', {"repeatDamage": True, "requiresRound": 4, "once": True,
                                      "lingering": {"name": "Bleed", "percent": 3, "turns": 1, "stackable": True, "stacks": 2}}]
+  },
+  "ssr_hazi": {
+    # Basic attack, 1.7x damage on an enemy with a Grudge (his passive: the last enemy to hit him holds a Grudge through the next turn,
+    # and it has -15% atk and acc when it attacks him, characterPassives), and the damage he stored with Retribution is added on top (once)
+    "Retaliatory Slash": ['A', 'F', {"vsGrudge": 1.7, "usesStoredRage": True}],
+    # a Barrier of 15% of his max hp on the whole team (himself too) for 2 turns, an attack that breaks one gets Retaliatory Slash back
+    # (only 1 per attack, Burn / Bleed don't count), no cooldown
+    "Defiance": ['C', 'D', {"barrier": {"percentMaxHP": 15, "counter": "Retaliatory Slash"}, "turns": 2}],
+    # pick a teammate to defend for 2 turns (their single target attacks hit him instead) in the Retribution stance (his turns are skipped),
+    # 50% of the damage he takes is stored (the hits aimed at him and the ones he takes for them), 3 turn cooldown
+    "Retribution": ['G', 'H', {"defend": True, "othersOnly": True, "stance": {"name": "Retribution", "storePercent": 50}, "turns": 2, "cooldown": 3}],
+    # Ultimate: from turn 4, Rage for 3 turns: +15% atk and def, a 50 hp Barrier, +10% atk for every different debuff on him, he can only
+    # use Retaliatory Slash and hits back the first hit each enemy lands on him every turn, and every enemy gets a Grudge for 1 turn
+    "Abandonment": [{"rage": {"buff": {"BB": 15, "CC": 15}, "barrier": 50, "atkPerDebuff": 10, "grudgeTurns": 1, "counter": "Retaliatory Slash"},
+                     "turns": 3, "requiresRound": 4, "once": True}]
+  },
+  "ssr_sam": {
+    # Basic attack, a stack of Indecision on the enemy for 2 turns (3 at most): every stack is a 10% chance it is too confused to do
+    # anything on its turn
+    "Cranial Cutter": ['A', 'F', {"confuse": {"name": "Indecision", "chance": 10, "max": 3, "turns": 2}}],
+    # debuffs from the enemies on the whole team are 50% weaker for 3 turns (Burn / Bleed do half the damage), 4 turn cooldown
+    "Mind Palace": ['C', 'D', 'H', {"debuffResist": 50, "turns": 3, "cooldown": 4}],
+    # a stance for 2 turns (his turns are skipped): every attack on him gets Cranial Cutter back, debuffs on the team are 50% weaker
+    # and Burn / Bleed don't hurt him, 3 turn cooldown
+    "Branching Pathways": ['H', {"stance": {"name": "Branching Pathways", "counter": "Cranial Cutter", "teamDebuffResist": 50, "stopsTicks": True},
+                                 "turns": 2, "cooldown": 3}],
+    # Ultimate: the rest of the team's turn is skipped and the enemies take their turn right now with +15% atk, then every debuff on the
+    # team is cleared, the team's buffs get 1.5x as strong and the team can't be debuffed for 3 turns, and the team goes again from the top
+    "Take that Chance": [{"takeChance": {"enemyBuff": {"BB": 15}, "buffMultiplier": 1.5, "immuneTurns": 3}, "once": True}]
+  },
+  "ssr_aj": {
+    # Basic attack, a hit that lands gives him Lifeforce for 2 turns: at the end of every turn the teammate with the lowest % of their hp
+    # heals 5% of their max hp
+    "Lifespear": ['A', 'F', {"lifeforce": {"name": "Lifeforce", "percent": 5, "turns": 2}}],
+    # draws all attacks to himself for this turn, 75% of the damage he takes is split between his teammates as healing
+    # (he only takes the other 25%), 2 turn cooldown
+    "Vim and Vigor": ['H', 'L', {"taunt": 1, "shareDamage": 75, "turns": 1, "cooldown": 2}],
+    # Regeneration (15% of his max hp every turn) and +15% def for himself for 3 turns, 4 turn cooldown
+    "Vitality": ['D', 'H', 'M', {"buff": {"CC": 15}, "turns": 3, "lingering": {"name": "Regeneration", "percent": 15, "turns": 3, "heal": True},
+                                 "cooldown": 4}],
+    # Ultimate: Rooted (-50% eva) on all enemies for 3 turns, Thorns on the team for 3 turns (10% of the damage of every hit on them goes
+    # back at the attacker) and Regeneration for the team (15% of max hp every turn for 3 turns, 45% in total), a teammate below 10% hp
+    # heals 50% of their max hp right away instead of getting the Regeneration
+    "Rooted in the Earth": ['B', 'C', 'E', 'M', {"debuff": {"EE": 50}, "debuffName": "Rooted", "turns": 3, "thorns": {"percent": 10, "turns": 3},
+                                                 "lingering": {"name": "Regeneration", "percent": 15, "turns": 3, "heal": True},
+                                                 "rescue": {"below": 10, "heal": 50}, "once": True}]
   }
 }
 
@@ -775,7 +900,7 @@ enemyAbilities = {
   },
   "Dave": {  # can only be fought in Heroes of Legend (enemyGroups)
     # 100% of atk to every party member and 1 stack of Freeze for 2 turns, at 3 stacks they are Frozen (they skip their next turn)
-    "1/2Sword Swipe": ['A', 'B', {"freeze": {"turns": 2, "frozenAt": 2}}],
+    "1/2Sword Swipe": ['A', 'B', {"freeze": {"turns": 2, "frozenAt": 3, "stackable": True, "stacks": 1}}],
     # +25% atk and def for the enemy team until the end of the next turn, and all their attacks land
     "Record Scratch": ['C', 'D', {"buff": {"BB": 25, "CC": 25}, "turns": 1, "sureHitsForTurns": "Sees the Future"}]
     # his Rewind is in enemyRewinds, saving his allies from Burn / Bleed is in enemyChipRewinds
@@ -787,5 +912,17 @@ enemyAbilities = {
     "Radioactive Spatial Rift": ['B', 'M', {"lingering": {"name": "Burn", "percent": 3, "turns": 2, "stackable": True, "stacks": 3}}],
     # Ultimate: used on turn 3, 6, 9... the party goes in a new random order
     "Spatial Shuffle": ['H', {"shuffleTeam": True, "useWhenReady": True, "requiresRound": 2, "cooldown": 1}]
+  },
+  "Cheegsprite": {  # Training: 1 of these at random every turn, they do nothing (his Super Death Beam Laser is in enemyDeathBeams)
+    "Cheegsprite's eyes cross a little": [{"flavor": True}],
+    "Cheegsprite yawns slightly": [{"flavor": True}],
+    "Cheegsprite shakes a bit of dust out of its spectral fur": [{"flavor": True}],
+    "Cheegsprite squishes slightly": [{"flavor": True}],
+    "Cheegsprite's whiskers twitch": [{"flavor": True}],
+    "Cheegsprite calls you stupid": [{"flavor": True}],
+    "Cheegsprite asks for treats": [{"flavor": True}],
+    "Cheegsprite is disinterested": [{"flavor": True}],
+    "Cheegsprite is purring": [{"flavor": True}],
+    "Cheegsprite almost dozes off": [{"flavor": True}]
   }
 }

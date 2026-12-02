@@ -95,6 +95,7 @@ async def on_ready():
     # (not after a reconnect, the battles in memory are still going then and someone could start a second one)
     if not startup_done:
         inventory_collection.update_many({}, {"$set": {"inBattle": False}})
+        close_pity_for_ssr_owners()
         startup_done = True
 
     # Add all users from all guilds to MongoDB
@@ -116,19 +117,16 @@ async def on_member_join(member):
 
 # Create all character choices for autocomplete
 all_characters = rChar + srChar + ssrChar + specialChar# + secretChar
-character_choices = [
-    app_commands.Choice(name=characterTitles[char], value=char)
-    for char in all_characters
-]
 
 # /char groups every version of a character together, like "abraize" -> r_abraize, r_abraize2, sr_abraize, ssr_abraize
 # (the group is the dev name without the rarity at the start and any number at the end)
-merged_groups = {"jayden": "jaiden"}  # groups shown as 1 character: ssr_jayden goes in with r_jaiden
+# groups shown as 1 character: ssr_jayden goes in with r_jaiden, and the limited characters are all in "Limited"
+merged_groups = {"jayden": "jaiden", "scottie": "limited", "casey": "limited", "steven": "limited", "hazi": "limited", "sam": "limited", "aj": "limited"}
 character_groups = {}
 for char in all_characters:
     group = char.split("_", 1)[1].rstrip("0123456789")
     character_groups.setdefault(merged_groups.get(group, group), []).append(char)
-character_group_choices = [app_commands.Choice(name=name.capitalize(), value=name) for name in character_groups]
+character_group_choices = [app_commands.Choice(name=name.upper() if len(name) <= 2 else name.capitalize(), value=name) for name in character_groups]  # "AJ"
 rarity_choices = [app_commands.Choice(name=rarity, value=rarity) for rarity in RARITY_ORDER if rarity != "SSSR"]  # secret characters can't be picked anyway
 
 # Banners come from banners.py (the README's "Adding a new banner" part explains how to add one)
@@ -316,6 +314,51 @@ def ssr_stevenEmbed():
     embed.add_field(name=characterAttributes["ssr_steven"][8], value="Only usable after a minimum of 3 turns. All damage dealt by your team's moves during the last turn are reopened onto the same enemies (status effects are not repeated), and 2 stacks of bleed are applied to every enemy. Cannot be used again.", inline=False)
     return embed
 
+def ssr_haziEmbed():
+    embed = discord.Embed(title=characterTitles["ssr_hazi"], description="Hazi", color=0x3f48cc)
+    if SSR_HAZI_GIF:  # empty until the gif link is added in utils.py
+        embed.set_image(url=SSR_HAZI_GIF)
+    embed.add_field(name="HP:", value=characterAttributes["ssr_hazi"][0], inline=True)
+    embed.add_field(name="ATK:", value=characterAttributes["ssr_hazi"][1], inline=True)
+    embed.add_field(name="DEF:", value=characterAttributes["ssr_hazi"][2], inline=True)
+    embed.add_field(name="EVA:", value=characterAttributes["ssr_hazi"][3], inline=True)
+    embed.add_field(name="ACC:", value=characterAttributes["ssr_hazi"][4], inline=True)
+    embed.add_field(name=characterAttributes["ssr_hazi"][5], value="Slash at an enemy, dealing 1.7x damage if they have \"Grudge\". Passive: the last enemy to hit you gains \"Grudge\" through the next turn. An enemy with \"Grudge\" has -15% atk and acc when it attacks you.", inline=False)
+    embed.add_field(name=characterAttributes["ssr_hazi"][6], value="Grant every team member, including yourself, a barrier equal to 15% of your max HP for 2 turns. If an attack breaks a barrier, use Retaliatory Slash on the enemy who broke it (only once per attack, bleed and burn don't count).", inline=False)
+    embed.add_field(name=characterAttributes["ssr_hazi"][7], value="Pick a teammate and stand in front of them for 2 turns: their single target attacks hit you instead. You enter the \"Retribution\" stance, skipping your turns. 50% of the damage you take (aimed at you or at them) is stored as \"Rage\" instead, and your next Retaliatory Slash deals all of it on top of its damage. Cannot be used for another 3 turns.", inline=False)
+    embed.add_field(name=characterAttributes["ssr_hazi"][8], value="Only usable after a minimum of 4 turns. Let loose your wrath and enter \"Rage\" for 3 turns: +15% atk and def, a 50 HP barrier (stacks with Defiance) and +10% atk for every different debuff on you. All enemies gain \"Grudge\" for 1 turn. While in Rage you can only use Retaliatory Slash, and you counter the first attack each enemy lands on you every turn with it. Cannot be used again.", inline=False)
+    return embed
+
+def ssr_samEmbed():
+    embed = discord.Embed(title=characterTitles["ssr_sam"], description="Sam", color=0x3f48cc)
+    if SSR_SAM_GIF:  # empty until the gif link is added in utils.py
+        embed.set_image(url=SSR_SAM_GIF)
+    embed.add_field(name="HP:", value=characterAttributes["ssr_sam"][0], inline=True)
+    embed.add_field(name="ATK:", value=characterAttributes["ssr_sam"][1], inline=True)
+    embed.add_field(name="DEF:", value=characterAttributes["ssr_sam"][2], inline=True)
+    embed.add_field(name="EVA:", value=characterAttributes["ssr_sam"][3], inline=True)
+    embed.add_field(name="ACC:", value=characterAttributes["ssr_sam"][4], inline=True)
+    embed.add_field(name=characterAttributes["ssr_sam"][5], value="Basic attack. Applies \"Indecision\" to the enemy for 2 turns (stacks up to 3). Each stack gives the enemy a 10% chance to become confused and not attack on its turn.", inline=False)
+    embed.add_field(name=characterAttributes["ssr_sam"][6], value="Give the whole team 50% debuff resistance for 3 turns: debuffs from enemies reduce stats by half as much (a -50% def debuff only does -25%) and bleed and burn deal half the damage. Cannot be used for another 4 turns.", inline=False)
+    embed.add_field(name=characterAttributes["ssr_sam"][7], value="Enter a counter stance for 2 turns, skipping your turns. While in it, debuffs on the team are halved like Mind Palace, bleed and burn deal no damage to you, and every attack that lands on you is countered with Cranial Cutter. Cannot be used for another 3 turns.", inline=False)
+    embed.add_field(name=characterAttributes["ssr_sam"][8], value="The enemies take their turn right now with +15% atk, interrupting your team's turn. In exchange, all debuffs on the team are cleared (including the ones from that enemy turn), every buff on the team becomes 1.5x as strong, and the whole team can't be debuffed for 3 turns. Then your team starts its turn again from the first slot. Cannot be used again.", inline=False)
+    return embed
+
+def ssr_ajEmbed():
+    embed = discord.Embed(title=characterTitles["ssr_aj"], description="AJ", color=0x3f48cc)
+    if SSR_AJ_GIF:  # empty until the gif link is added in utils.py
+        embed.set_image(url=SSR_AJ_GIF)
+    embed.add_field(name="HP:", value=characterAttributes["ssr_aj"][0], inline=True)
+    embed.add_field(name="ATK:", value=characterAttributes["ssr_aj"][1], inline=True)
+    embed.add_field(name="DEF:", value=characterAttributes["ssr_aj"][2], inline=True)
+    embed.add_field(name="EVA:", value=characterAttributes["ssr_aj"][3], inline=True)
+    embed.add_field(name="ACC:", value=characterAttributes["ssr_aj"][4], inline=True)
+    embed.add_field(name=characterAttributes["ssr_aj"][5], value="Basic attack. If it hits, gain \"Lifeforce\" for 2 turns: at the end of every turn, the ally with the lowest % of their HP heals 5% of their max HP.", inline=False)
+    embed.add_field(name=characterAttributes["ssr_aj"][6], value="Draw all attacks to yourself for this turn. 75% of the damage you take is split evenly between your allies as healing, and you only take the other 25%. Cannot be used for another 2 turns.", inline=False)
+    embed.add_field(name=characterAttributes["ssr_aj"][7], value="Regenerate 15% of your max HP every turn and gain a 15% def buff for 3 turns. Cannot be used for another 4 turns.", inline=False)
+    embed.add_field(name=characterAttributes["ssr_aj"][8], value="Apply \"Rooted\" (-50% eva) to all enemies for 3 turns. Give your whole team \"Thorns\" for 3 turns: 10% of the damage of every attack that hits them is reflected back onto the attacker. Your team regenerates 15% of their max HP every turn for 3 turns (45% in total). An ally below 10% HP is instead healed 50% of their max HP right away, without the regeneration. Cannot be used again.", inline=False)
+    return embed
+
 def sr_binktopEmbed():
     embed = discord.Embed(title=characterTitles["sr_binktop"], description="Binktop", color=0x3f48cc)
     if SR_BINKTOP_GIF:  # empty until the gif link is added in utils.py
@@ -435,7 +478,7 @@ def ssr_jaydenEmbed():
     embed.add_field(name=characterAttributes["ssr_jayden"][5], value="Distort the space around you, dealing 50% of your atk as damage to all enemies.", inline=False)
     embed.add_field(name=characterAttributes["ssr_jayden"][6], value="Leverage your dreadful reputation as the Butler of Ill Repute. -30% acc for all enemies. Cannot be used for another 2 turns.", inline=False)
     embed.add_field(name=characterAttributes["ssr_jayden"][7], value="33% chance to buff all allies atk and def by 20%, 33% chance to debuff all enemies atk and def by 20%, 33% chance to deal 1 hp of damage to self.", inline=False)
-    embed.add_field(name=characterAttributes["ssr_jayden"][8], value="With the power of creation on your side, it is your sworn duty to bring about its influence in this world. It is your job to decrease the space between you and your allies, and to increase the space between your allies and your enemies. Apply \"Regeneration\" status (5% hp heal every turn) for the next 7 turns, as well as apply \"Warped\" status (-25% acc penalty, -35% max hp, -25% def) to all enemies for the next 7 turns. Cannot be used again.", inline=False)
+    embed.add_field(name=characterAttributes["ssr_jayden"][8], value="With the power of creation on your side, it is your sworn duty to bring about its influence in this world. It is your job to decrease the space between you and your allies, and to increase the space between your allies and your enemies. Apply \"Warped\" status (-25% acc penalty, -35% max hp, -25% def) to all enemies for the next 5 turns. Cannot be used again.", inline=False)
     return embed
 
 def sr_homestuckEmbed():
@@ -479,6 +522,38 @@ def sssr_maxEmbed():
     embed.add_field(name=characterAttributes["sssr_max"][8], value="???", inline=False)
     embed.add_field(name="Lore:", value="An entity beyond comprehension. Its true nature is unknown.", inline=False)
     return embed
+
+
+# A player's first SSR: someone who has never had an SSR gets one for sure on their PITY_ROLLS-th roll, once in their whole game.
+# It is never mentioned anywhere in Discord, the SSR looks like any other pull. Saved on the player's inventory document:
+# "pity_rolls" = their rolls without an SSR so far, "pity_done" = true once it is over for them (they got an SSR in any way,
+# or they already owned one when this started), then it never happens for them again
+PITY_ROLLS = 250
+HIGH_RARITIES = ("SSR", "SSSR")
+
+
+def apply_pity(user_data, banner, rolled):
+    """Turns the roll that reaches PITY_ROLLS into a random SSR of this banner (a banner without SSRs can't give one, the next
+    roll on one that has them does). Changes rolled in place and returns what to $set on the player."""
+    if user_data.get("pity_done"):
+        return {}
+    if any(getRarity(char) in HIGH_RARITIES and count > 0 for char, count in user_data.get("inventory", {}).items()):
+        return {"pity_done": True}
+    count = user_data.get("pity_rolls", 0)
+    for index, char in enumerate(rolled):
+        if getRarity(char) in HIGH_RARITIES:
+            return {"pity_done": True}
+        count += 1
+        if count >= PITY_ROLLS and banner["rates"].get("SSR") and banner["pools"]["SSR"]:
+            rolled[index] = random.choice(banner["pools"]["SSR"])
+            return {"pity_done": True}
+    return {"pity_rolls": count}
+
+
+def close_pity_for_ssr_owners():
+    """Players who own an SSR never get apply_pity's SSR (runs when the bot starts)."""
+    owns_one = [{f"inventory.{char}": {"$gte": 1}} for char in characterTitles if getRarity(char) in HIGH_RARITIES]
+    inventory_collection.update_many({"pity_done": {"$ne": True}, "$or": owns_one}, {"$set": {"pity_done": True}})
 
 
 def roll_character(banner: dict) -> str:
@@ -543,10 +618,11 @@ async def roll(interaction: discord.Interaction, banner: str, amount: int = None
         return
 
     rolled_characters = [roll_character(chosen_banner) for _ in range(to_roll)]
-    inventory_collection.update_one(
-        {"user_id": interaction.user.id},
-        {"$inc": {f"inventory.{char}": cnt for char, cnt in Counter(rolled_characters).items()}},
-    )
+    pity = apply_pity(user_data, chosen_banner, rolled_characters)
+    update = {"$inc": {f"inventory.{char}": cnt for char, cnt in Counter(rolled_characters).items()}}
+    if pity:
+        update["$set"] = pity
+    inventory_collection.update_one({"user_id": interaction.user.id}, update)
 
     embed = discord.Embed(title=f"{chosen_banner['name']} Rolls: x{to_roll}", color=chosen_banner["color"])
     if amount is not None and amount > rolls_available:
@@ -704,6 +780,12 @@ def character_embed(char_dev_name):
         embed = ssr_caseyEmbed()
     elif char_dev_name == "ssr_steven":
         embed = ssr_stevenEmbed()
+    elif char_dev_name == "ssr_hazi":
+        embed = ssr_haziEmbed()
+    elif char_dev_name == "ssr_sam":
+        embed = ssr_samEmbed()
+    elif char_dev_name == "ssr_aj":
+        embed = ssr_ajEmbed()
     elif char_dev_name == "sr_binktop":
         embed = sr_binktopEmbed()
     elif char_dev_name == "r_freeman2":
@@ -1309,24 +1391,51 @@ async def viewteam(ctx: discord.Interaction):
         await ctx.response.send_message(embed=embed)
 
 # there cannot be 2 of the same character for example /team r_abraize r_abraize r_noah r_freeman is invalid and /team r_abraize sr_abraize r_noah r_freeman is invalid
+TEAM_CHAR_CHOICES = character_group_choices + [app_commands.Choice(name="None", value="none")]  # None = that slot stays empty
+
+
+def team_type_autocomplete(slot):
+    """type1-type4 in /team: every card of the character picked in that slot's char, no rarity (every card until a character is picked)."""
+    async def autocomplete(interaction: discord.Interaction, current: str):
+        typed = current.strip().lower()
+        if getattr(interaction.namespace, f"char{slot}", None) == "none":
+            return [app_commands.Choice(name="None", value="none")]  # an empty slot has no cards
+        cards = character_groups.get(getattr(interaction.namespace, f"char{slot}", None), all_characters)
+        return [app_commands.Choice(name=characterTitles[char], value=char) for char in cards if typed in characterTitles[char].lower()][:25]
+    return autocomplete
+
+
 @bot.tree.command()
-@app_commands.choices(
-    char1=character_choices,
-    char2=character_choices,
-    char3=character_choices,
-    char4=character_choices
-)
-async def team(ctx: discord.Interaction, char1: app_commands.Choice[str] = None, char2: app_commands.Choice[str] = None, char3: app_commands.Choice[str] = None, char4: app_commands.Choice[str] = None):
-    """Set your Team of maximum 4 Characters"""
-    team_choices = [c for c in [char1, char2, char3, char4] if c]
-
-    if not team_choices:
-        await ctx.response.send_message("Please provide at least one character to add to your team.")
+@app_commands.describe(**{f"char{n}": f"Team slot {n}: which character (None leaves the slot empty)" for n in range(1, 5)},
+                       **{f"type{n}": f"Slot {n}: which of their cards (None if the slot is None)" for n in range(1, 5)})
+@app_commands.choices(char1=TEAM_CHAR_CHOICES, char2=TEAM_CHAR_CHOICES, char3=TEAM_CHAR_CHOICES, char4=TEAM_CHAR_CHOICES)
+@app_commands.autocomplete(type1=team_type_autocomplete(1), type2=team_type_autocomplete(2), type3=team_type_autocomplete(3), type4=team_type_autocomplete(4))
+async def team(ctx: discord.Interaction, char1: app_commands.Choice[str], type1: str, char2: app_commands.Choice[str], type2: str,
+               char3: app_commands.Choice[str], type3: str, char4: app_commands.Choice[str], type4: str):
+    """Set your Team of up to 4 Characters"""
+    user_data = inventory_collection.find_one({"user_id": ctx.user.id})
+    if not user_data:
+        # before this it said "Team Updated Successfully!" even though nothing was saved
+        await ctx.response.send_message(f"{ctx.user.mention} No inventory data found. Please contact an Admin immediately.")
         return
+    inventory = user_data.get("inventory", {})
 
-    # Convert choices to dev names
-    team_chars = [c.value for c in team_choices]
-    team_titles = [c.name for c in team_choices]
+    # every slot (all required, in order): the character picked in char (like /char) and their card picked in type
+    # (the menu gives its dev name, typing the full title out works too). A None slot stays empty, the ones after it move up
+    team_chars = []
+    for slot, (picked, typed) in enumerate(((char1, type1), (char2, type2), (char3, type3), (char4, type4)), start=1):
+        if picked.value == "none":
+            continue
+        char = next((card for card in character_groups[picked.value] if typed.strip().lower() in (card, characterTitles[card].lower())), None)
+        if not char:
+            shown = discord.utils.escape_mentions(discord.utils.escape_markdown(typed.strip()[:100]))
+            await ctx.response.send_message(f"**{shown}** is not one of **{picked.name}'s** cards! Pick one from the **type{slot}** menu.", ephemeral=True)
+            return
+        team_chars.append(char)
+    if not team_chars:
+        await ctx.response.send_message("Your team needs at least 1 character, they can't all be **None**!", ephemeral=True)
+        return
+    team_titles = [characterTitles[char] for char in team_chars]
 
     # Check for duplicates
     if len(team_chars) != len(set(team_chars)):
@@ -1345,24 +1454,17 @@ async def team(ctx: discord.Interaction, char1: app_commands.Choice[str] = None,
         base_names.add(base_name)
 
     # Check if user owns the characters
-    user_data = inventory_collection.find_one({"user_id": ctx.user.id})
-    if user_data:
-        inventory = user_data.get("inventory", {})
-        for i, char in enumerate(team_chars):
-            if inventory.get(char, 0) < 1:
-                if char == "sssr_max":
-                    embed = discord.Embed(title="Is It On Your Team?", color=0x000000)
-                    await ctx.response.send_message(embed=embed)
-                    await asyncio.sleep(2)
-                    await ctx.delete_original_response()
-                    return
-                await ctx.response.defer()
-                await ctx.followup.send(file=discord.File(otherImages["no_own_png"]))
+    for char in team_chars:
+        if inventory.get(char, 0) < 1:
+            if char == "sssr_max":
+                embed = discord.Embed(title="Is It On Your Team?", color=0x000000)
+                await ctx.response.send_message(embed=embed)
+                await asyncio.sleep(2)
+                await ctx.delete_original_response()
                 return
-    else:
-        # before this it said "Team Updated Successfully!" even though nothing was saved
-        await ctx.response.send_message(f"{ctx.user.mention} No inventory data found. Please contact an Admin immediately.")
-        return
+            await ctx.response.defer()
+            await ctx.followup.send(file=discord.File(otherImages["no_own_png"]))
+            return
 
     # Update team in database
     inventory_collection.update_one(
@@ -1446,6 +1548,9 @@ characterFeet = {
     "sr_binktop": (88, 175),  # the foot he stands on (the other leg is drawn further back)
     "ssr_casey": (71, 261),  # the foot he stands on (the other leg is drawn further back)
     "ssr_steven": (91, 245),  # the middle between his feet
+    "ssr_hazi": (91, 243),  # the middle between his feet
+    "ssr_sam": (81, 240),  # the middle of the bottom of his cloak
+    "ssr_aj": (90, 207),  # the middle between his feet
     "r_freeman2": (80, 190),  # the middle of his running stride (his feet are far apart)
 }
 
@@ -1614,6 +1719,8 @@ def format_battle_units(rows, hide_hp=False):
         marker = "▶ " if row["current"] else ""
         hp = "`??????????` ???" if hide_hp else f"`{hp_bar(row['hp'], row['maxHp'])}` {row['hp']}/{row['maxHp']}"
         lines.append(f"{marker}**{row['name']}** {hp}")
+        if row.get("stats"):  # Cheegsprite's stats are always shown (enemyStatsShown in utils.py)
+            lines.append("   📊 " + " · ".join(f"{stat} {value}" for stat, value in row["stats"].items()))
         if row["effects"]:
             effects = row["effects"] if len(row["effects"]) <= 150 else row["effects"][:147] + "..."
             lines.append(f"   ↳ {effects}")
@@ -1824,6 +1931,18 @@ class BattleView(discord.ui.View):
         path = self.update_scene()
         return {"attachments": [discord.File(path)]} if path else {}
 
+    def fill_grist_cache(self, grist):
+        """How much of a battle's Grist fits in the player's Grist Cache (GRIST_CACHE_LIMIT in utils.py), what to $set for
+        it, and when the cache empties if it is full now (otherwise None)."""
+        now = int(time.time())
+        user_data = inventory_collection.find_one({"user_id": self.user_id}) or {}
+        cache, empties = user_data.get("grist_cache", 0), user_data.get("grist_cache_empties", 0)
+        if now >= empties:  # empty again (or the first Grist ever)
+            cache, empties = 0, now + GRIST_CACHE_HOURS * 3600
+        given = max(0, min(grist, GRIST_CACHE_LIMIT - cache))
+        full = cache + given >= GRIST_CACHE_LIMIT
+        return given, {"grist_cache": cache + given, "grist_cache_empties": empties}, empties if full else None
+
     def end_battle(self, ending):
         """Cleans up the battle in battle.py, sets inBattle back to false and disables every button.
         A victory also gives the Grist reward, the text about it is returned for the embed."""
@@ -1838,12 +1957,19 @@ class BattleView(discord.ui.View):
         reward_text = ""
         halved = self.boss_wins is not None and self.boss_wins >= BOSS_FULL_REWARD_WINS
         if ending == "victory" and self.grist_reward:
-            update["$inc"] = {"grist": self.grist_reward + bonus}
-            notes = ([f"half Grist, you've already beaten **{self.enemy_kind}** {self.boss_wins} times, "
-                      f"full Grist again <t:{self.half_until}:R>"] if halved else []) \
-                    + ([f"+{bonus} from **{itemTitle(bonus_item)}**"] if bonus else [])
-            note_text = f" ({', '.join(notes)})" if notes else ""
-            reward_text = f"\n💰 You got **{self.grist_reward + bonus}** Grist{note_text}! Spend it in **/item store**."
+            # only what still fits in their Grist Cache, nothing is said about it until it is full
+            given, cache, full_until = self.fill_grist_cache(self.grist_reward + bonus)
+            update["$set"].update(cache)
+            if given:
+                update["$inc"] = {"grist": given}
+                notes = ([f"half Grist, you've already beaten **{self.enemy_kind}** {self.boss_wins} times, "
+                          f"full Grist again <t:{self.half_until}:R>"] if halved else []) \
+                        + ([f"+{bonus} from **{itemTitle(bonus_item)}**"] if bonus else [])
+                note_text = f" ({', '.join(notes)})" if notes and given == self.grist_reward + bonus else ""
+                reward_text = f"\n💰 You got **{given}** Grist{note_text}! Spend it in **/item store**."
+            if full_until:
+                reward_text += ("\n📦 That filled your **Grist Cache**! " if given else "\n📦 Your **Grist Cache** is full. ") \
+                               + f"Battles give Grist again <t:{full_until}:R>."
         # bosses: count the win, after BOSS_FULL_REWARD_WINS wins that boss only gives half Grist for BOSS_HALF_REWARD_HOURS
         if ending == "victory" and self.boss_wins is not None:
             update.setdefault("$inc", {})[f"boss_wins.{self.enemy_kind}"] = 1
@@ -2056,6 +2182,204 @@ async def battle(interaction: discord.Interaction, categories: app_commands.Choi
         battle_view.end_battle("error")  # don't leave the user stuck "in battle" if the message never got sent
         raise
     battle_view.last_interaction = interaction
+
+
+# ============================================================================
+# /trade: give characters to another player, and maybe get some of theirs back
+# ============================================================================
+# Discord can only show an ephemeral message to the person who used the command, so the other player gets the offer in a DM
+# (or in the channel the command was used in, with only their buttons working, if their DMs are closed).
+# Nothing moves until they press Yes, and both inventories get checked again right then
+
+TRADE_TIMEOUT = 600  # seconds the other player has to answer (Discord only lets the bot tell the sender for 15 minutes)
+
+
+def find_character(typed):
+    """The dev name of a character typed in /trade (the menus give the dev name, typing the full title works too), or None."""
+    typed = (typed or "").strip().lower()
+    return next((char for char, title in characterTitles.items() if typed in (char, title.lower())), None)
+
+
+def trade_text(char, quantity):
+    return f"**{quantity}x {characterTitles[char]}**" if char else "nothing"
+
+
+def owned_choices(user_data, current):
+    """Menu entries for the characters a player owns, like "[Seeker of Silence] Treyvaughn Lewis (x2)"."""
+    typed = current.strip().lower()
+    return [app_commands.Choice(name=f"{characterTitles[char]} (x{count})"[:100], value=char)
+            for char, count in (user_data or {}).get("inventory", {}).items()
+            if count > 0 and char in characterTitles and typed in characterTitles[char].lower()][:25]
+
+
+async def trade_char_autocomplete(interaction: discord.Interaction, current: str):
+    """char: the characters the player using /trade owns."""
+    return owned_choices(inventory_collection.find_one({"user_id": interaction.user.id}), current)
+
+
+async def trade_expect_autocomplete(interaction: discord.Interaction, current: str):
+    """expect: None (a gift), then the characters the picked player owns (every character until a player is picked)."""
+    other = interaction.namespace.user
+    typed = current.strip().lower()
+    choices = [app_commands.Choice(name="None (it's a gift)", value="none")] if typed in "none (it's a gift)" else []
+    if other is None:
+        choices += [app_commands.Choice(name=characterTitles[char], value=char) for char in characterTitles if typed in characterTitles[char].lower()]
+    else:
+        choices += owned_choices(inventory_collection.find_one({"user_id": other.id}), current)
+    return choices[:25]
+
+
+def do_trade(sender_id, receiver_id, giving, quantity, wanting, want_quantity):
+    """Moves the characters. Returns None when it worked, otherwise whose characters were missing (then nothing moved).
+    Every step only happens if they still have enough, so 2 trades of the same character can't both go through."""
+    took = inventory_collection.update_one({"user_id": sender_id, f"inventory.{giving}": {"$gte": quantity}},
+                                           {"$inc": {f"inventory.{giving}": -quantity}})
+    if not took.modified_count:
+        return "sender"
+    if wanting:
+        took_back = inventory_collection.update_one({"user_id": receiver_id, f"inventory.{wanting}": {"$gte": want_quantity}},
+                                                    {"$inc": {f"inventory.{wanting}": -want_quantity}})
+        if not took_back.modified_count:
+            inventory_collection.update_one({"user_id": sender_id}, {"$inc": {f"inventory.{giving}": quantity}})  # gives it back
+            return "receiver"
+        inventory_collection.update_one({"user_id": sender_id}, {"$inc": {f"inventory.{wanting}": want_quantity}})
+    inventory_collection.update_one({"user_id": receiver_id}, {"$inc": {f"inventory.{giving}": quantity}})
+    # a character someone has none of left goes out of their inventory and off their team (like /recycle)
+    for user_id, char in ((sender_id, giving), (receiver_id, wanting)):
+        if char:
+            inventory_collection.update_one({"user_id": user_id, f"inventory.{char}": {"$lte": 0}},
+                                            {"$unset": {f"inventory.{char}": ""}, "$pull": {"team": char}})
+    # getting an SSR in a trade counts as having had one (apply_pity)
+    for user_id, char in ((receiver_id, giving), (sender_id, wanting)):
+        if char and getRarity(char) in HIGH_RARITIES:
+            inventory_collection.update_one({"user_id": user_id}, {"$set": {"pity_done": True}})
+    return None
+
+
+class TradeView(discord.ui.View):
+    """The Yes / No buttons the other player gets. Only they can press them, once."""
+
+    def __init__(self, request, receiver, giving, quantity, wanting, want_quantity):
+        super().__init__(timeout=TRADE_TIMEOUT)
+        self.request = request          # the /trade interaction, to tell the sender how it went
+        self.sender, self.receiver = request.user, receiver
+        self.giving, self.quantity, self.wanting, self.want_quantity = giving, quantity, wanting, want_quantity
+        self.message = None             # the message with the buttons
+        self.answered = False
+
+    async def interaction_check(self, interaction: discord.Interaction):
+        if interaction.user.id != self.receiver.id:
+            await interaction.response.send_message("This trade request isn't for you!", ephemeral=True)
+            return False
+        return not self.answered
+
+    async def tell_sender(self, text):
+        try:
+            await self.request.followup.send(text, ephemeral=True)
+        except discord.HTTPException as error:
+            print("Couldn't tell the sender how the trade went:", error)
+
+    @discord.ui.button(label="Yes", style=discord.ButtonStyle.green)
+    async def yes_button(self, interaction: discord.Interaction, button: discord.ui.Button):
+        self.answered = True
+        self.stop()
+        missing = do_trade(self.sender.id, self.receiver.id, self.giving, self.quantity, self.wanting, self.want_quantity)
+        gets, gives = trade_text(self.giving, self.quantity), trade_text(self.wanting, self.want_quantity)
+        if missing == "sender":
+            text = f"The trade didn't happen: **{self.sender.display_name}** doesn't have {gets} anymore."
+        elif missing == "receiver":
+            text = f"The trade didn't happen: you don't have {gives} anymore."
+        else:
+            text = f"Trade complete! You got {gets}" + (f" and gave {gives}." if self.wanting else ".")
+        await interaction.response.edit_message(content=text, embed=None, view=None)
+        if missing == "sender":
+            await self.tell_sender(f"**{self.receiver.display_name}** said yes to your trade, but you don't have {gets} anymore, so nothing was traded.")
+        elif missing == "receiver":
+            await self.tell_sender(f"**{self.receiver.display_name}** said yes to your trade, but they don't have {gives} anymore, so nothing was traded.")
+        else:
+            await self.tell_sender(f"**{self.receiver.display_name}** accepted your trade! You gave {gets}" + (f" and got {gives}." if self.wanting else "."))
+
+    @discord.ui.button(label="No", style=discord.ButtonStyle.red)
+    async def no_button(self, interaction: discord.Interaction, button: discord.ui.Button):
+        self.answered = True
+        self.stop()
+        await interaction.response.edit_message(content="The trade request was denied.", embed=None, view=None)
+        await self.tell_sender(f"**{self.receiver.display_name}** denied your trade request.")
+
+    async def on_timeout(self):
+        if self.answered or not self.message:
+            return
+        try:
+            await self.message.edit(content="The trade request expired.", embed=None, view=None)
+        except discord.HTTPException:
+            pass
+        await self.tell_sender(f"**{self.receiver.display_name}** didn't answer your trade request in time, so nothing was traded.")
+
+
+@bot.tree.command(name="trade")
+@app_commands.describe(user="Who to trade with", char="The character you give", quantity="How many of it you give",
+                       expect="The character you want back (None = it's a gift)",
+                       expectquantity="How many of it you want back (leave it empty for 1, or when it's a gift)")
+@app_commands.autocomplete(char=trade_char_autocomplete, expect=trade_expect_autocomplete)
+async def trade(interaction: discord.Interaction, user: discord.User, char: str, quantity: app_commands.Range[int, 1, 10000],
+                expect: str, expectquantity: app_commands.Range[int, 1, 10000] = None):
+    """Trade your characters with another player"""
+    async def refuse(text):
+        await interaction.response.send_message(text, ephemeral=True)
+
+    def shown(typed):
+        return discord.utils.escape_mentions(discord.utils.escape_markdown(typed.strip()[:100]))
+
+    if user.bot:
+        return await refuse("You can't trade with a bot.")
+    if user.id == interaction.user.id:
+        return await refuse("You can't trade with yourself.")
+    giving = find_character(char)
+    if not giving:
+        return await refuse(f"There's no character called **{shown(char)}**. Pick one from the **char** menu.")
+    gift = expect.strip().lower() in ("none", "nothing", "")
+    wanting = None if gift else find_character(expect)
+    if not gift and not wanting:
+        return await refuse(f"There's no character called **{shown(expect)}**. Pick one from the **expect** menu, or None for a gift.")
+    want_quantity = 0 if gift else expectquantity or 1
+
+    sender_data = inventory_collection.find_one({"user_id": interaction.user.id})
+    if not sender_data:
+        return await refuse(f"{interaction.user.mention} No inventory data found. Please contact an Admin immediately.")
+    have = sender_data.get("inventory", {}).get(giving, 0)
+    if have < quantity:
+        return await refuse(f"You only have **{have}x {characterTitles[giving]}**, so you can't give {quantity}.")
+    add_new_player(user)  # in case they never used the bot yet
+    if wanting:
+        theirs = (inventory_collection.find_one({"user_id": user.id}) or {}).get("inventory", {}).get(wanting, 0)
+        if theirs < want_quantity:
+            return await refuse(f"**{user.display_name}** only has **{theirs}x {characterTitles[wanting]}**, so they can't give {want_quantity}.")
+
+    await interaction.response.defer(ephemeral=True)
+    view = TradeView(interaction, user, giving, quantity, wanting, want_quantity)
+    embed = discord.Embed(title=f"Trade request from {interaction.user.display_name}",
+                          description=f"{interaction.user.mention} wants to trade with you. Are you sure you want to accept?", color=0x3f48cc)
+    embed.add_field(name="You get", value=trade_text(giving, quantity), inline=False)
+    embed.add_field(name="You give", value=trade_text(wanting, want_quantity) if wanting else "Nothing, it's a gift", inline=False)
+    if interaction.guild:
+        embed.set_footer(text=f"Sent in {interaction.guild.name} • the request expires in {TRADE_TIMEOUT // 60} minutes")
+    where = "in their DMs"
+    try:
+        view.message = await user.send(embed=embed, view=view)
+    except discord.HTTPException:
+        # their DMs are closed: the request goes in this channel, only they can press the buttons
+        try:
+            if not interaction.guild or not interaction.channel:
+                raise discord.ClientException("no channel to send it in")
+            view.message = await interaction.channel.send(content=user.mention, embed=embed, view=view)
+            where = "in this channel (their DMs are closed)"
+        except (discord.HTTPException, discord.ClientException):
+            view.stop()
+            await interaction.followup.send(f"Couldn't send the trade request to **{user.display_name}**. Their DMs are closed and the bot can't post in this channel.", ephemeral=True)
+            return
+    await interaction.followup.send(f"Sent your trade request to **{user.display_name}** {where}: you give {trade_text(giving, quantity)}"
+                                    + (f" and get {trade_text(wanting, want_quantity)}." if wanting else " as a gift.")
+                                    + f" They have {TRADE_TIMEOUT // 60} minutes to answer.", ephemeral=True)
 
 
 HELP_GIF_URL = "https://media.discordapp.net/attachments/796742546910871562/1442307872490000432/JITSTUCKMOBILEGAME.gif?ex=6926efa1&is=69259e21&hm=160f8b3552a36078f4941e02aafbb3408a95be77be4f5ffa6697ff3aacd53397&format=webp&animated=true"

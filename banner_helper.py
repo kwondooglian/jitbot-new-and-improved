@@ -10,6 +10,8 @@ import textwrap
 import traceback
 
 from utils import rChar, srChar, ssrChar, specialChar, secretChar, characterTitles
+import utils
+UNGETTABLE = getattr(utils, "ungettableChar", [])  # characters that are never on a banner (ungettableChar in utils.py, like ssr_hazi)
 from daily_helper import dailyOnlyCharacters  # characters /daily gives away (daily_rewards.py) can't be on a banner
 
 # Highest rarity first, /banner and /roll show them in this order
@@ -147,6 +149,9 @@ def checkBanner(typed, shownCharacters, goodSoFar):
         if character in dailyOnly:
             warn(f'{where}: "{character}" is a /daily reward (daily_rewards.py), so it can\'t be pulled from a banner and was left out.')
             continue
+        if character in UNGETTABLE:
+            warn(f'{where}: "{character}" is in ungettableChar (utils.py), so nobody can get it and it was left out.')
+            continue
         if character in secretChar and character not in shownCharacters:
             warn(f'{where}: "{character}" is a secret character that is turned off, so it was left out. '
                  "(The README says how to turn it on.)")
@@ -240,7 +245,7 @@ def warnUnpulledCharacters(banners):
         for rarity in banner["rates"]:
             pullable.update(banner["pools"][rarity])
     dailyOnly = dailyOnlyCharacters()
-    unpulled = [character for character in rChar + srChar + ssrChar + specialChar if character not in pullable and character not in dailyOnly]
+    unpulled = [character for character in rChar + srChar + ssrChar + specialChar if character not in pullable and character not in dailyOnly and character not in UNGETTABLE]
     if unpulled:
         warn("These characters are not on any banner, so nobody can pull them right now: "
              + ", ".join(f'"{character}"' for character in unpulled)

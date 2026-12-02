@@ -57,7 +57,7 @@ def main():
             "r_stephen.png", "sr_stephen.png",
             "sr_homestuck.png", "r_homestuck.png",
             "r_max.png", "r_jaiden.png",
-            "ssr_scottie.png", "ssr_casey.png", "ssr_steven.png", "sr_binktop.png"
+            "ssr_scottie.png", "ssr_casey.png", "ssr_steven.png", "sr_binktop.png", "ssr_hazi.png", "ssr_sam.png", "ssr_aj.png"
         ]
         
         print("Character Feet Positions")

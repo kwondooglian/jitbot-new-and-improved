@@ -111,20 +111,21 @@ add_banner(
 )
 
 
-# ----- Special banner (a fully filled in example: a web link picture, a color and a featured character) -----
+# ----- Special banner (a web link picture, a color and featured characters) -----
 add_banner(
-   name = "Special Banner",
+    name = "Special Banner",
     description = "The special banner for special characters, limited time only!",
-    image = "https://media.discordapp.net/attachments/907662210619289600/1456530651359477802/SSR_STEVEN.gif?ex=6b05d3a0&is=6b048220&hm=c05968344a8a9cbdfc855ca9a40649c08874a22e4f83a9f870b1e740b9bf1959",
+    image = "https://cdn.discordapp.com/attachments/1426812344549380136/1436581101693833266/ONEHUNDREDTWENTYPERCENT.png?ex=6b0d02e9&is=6b0bb169&hm=fe7c1de596179a9b7a349cc2fee61ed1f4506e5924598c8e7e58fac2f495ee27&",
     color = "#3f48cc",
     ssr_rate = 1,
     sr_rate = 29,
     r_rate = 70,
-    featured = ["ssr_steven"],
+    featured = ["ssr_sam", "ssr_hazi", "ssr_aj"],
     contents = [
         # SSR
-        "ssr_steven",
-        "ssr_casey",
+        "ssr_sam",
+        "ssr_hazi",
+        "ssr_aj",
         # SR
         "sr_freeman",
         "sr_stephen",
