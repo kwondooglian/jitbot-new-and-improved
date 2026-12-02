@@ -1,4 +1,5 @@
 import asyncio
+import io
 import os
 import discord
 from discord.ext import commands
@@ -9,7 +10,6 @@ import random
 from collections import Counter
 from PIL import Image
 from dotenv import load_dotenv
-import time
 import traceback
 
 from battle import *
@@ -1394,13 +1394,15 @@ async def viewteam(ctx: discord.Interaction):
 TEAM_CHAR_CHOICES = character_group_choices + [app_commands.Choice(name="None", value="none")]  # None = that slot stays empty
 
 
-def team_type_autocomplete(slot):
-    """type1-type4 in /team: every card of the character picked in that slot's char, no rarity (every card until a character is picked)."""
+def card_autocomplete(char_option):
+    """type menus (/team type1-type4, /profile edit favorite_type): every card of the character picked in char_option, no rarity
+    (every card until a character is picked)."""
     async def autocomplete(interaction: discord.Interaction, current: str):
         typed = current.strip().lower()
-        if getattr(interaction.namespace, f"char{slot}", None) == "none":
-            return [app_commands.Choice(name="None", value="none")]  # an empty slot has no cards
-        cards = character_groups.get(getattr(interaction.namespace, f"char{slot}", None), all_characters)
+        picked = getattr(interaction.namespace, char_option, None)
+        if picked == "none":
+            return [app_commands.Choice(name="None", value="none")]  # an empty /team slot has no cards
+        cards = character_groups.get(picked, all_characters)
         return [app_commands.Choice(name=characterTitles[char], value=char) for char in cards if typed in characterTitles[char].lower()][:25]
     return autocomplete
 
@@ -1409,7 +1411,7 @@ def team_type_autocomplete(slot):
 @app_commands.describe(**{f"char{n}": f"Team slot {n}: which character (None leaves the slot empty)" for n in range(1, 5)},
                        **{f"type{n}": f"Slot {n}: which of their cards (None if the slot is None)" for n in range(1, 5)})
 @app_commands.choices(char1=TEAM_CHAR_CHOICES, char2=TEAM_CHAR_CHOICES, char3=TEAM_CHAR_CHOICES, char4=TEAM_CHAR_CHOICES)
-@app_commands.autocomplete(type1=team_type_autocomplete(1), type2=team_type_autocomplete(2), type3=team_type_autocomplete(3), type4=team_type_autocomplete(4))
+@app_commands.autocomplete(type1=card_autocomplete("char1"), type2=card_autocomplete("char2"), type3=card_autocomplete("char3"), type4=card_autocomplete("char4"))
 async def team(ctx: discord.Interaction, char1: app_commands.Choice[str], type1: str, char2: app_commands.Choice[str], type2: str,
                char3: app_commands.Choice[str], type3: str, char4: app_commands.Choice[str], type4: str):
     """Set your Team of up to 4 Characters"""
@@ -1764,11 +1766,9 @@ def build_battle_embed(user_id, enemy_name, prompt=None, ending=None):
 class BattleView(discord.ui.View):
     """Buttons for one battle. They get rebuilt every turn from what battle.py says the current character can do."""
 
-    def __init__(self, user_id: int, enemy_name: str, grist_reward: int = 0, enemy_kind: str = None, boss_wins: int = None):
+    def __init__(self, user_id: int, enemy_name: str, grist_reward: int = 0, enemy_kind: str = None):
         super().__init__(timeout=BATTLE_TIMEOUT)
         self.user_id = user_id
-        self.boss_wins = boss_wins    # how many times the player beat this boss before (None = not a boss)
-        self.half_until = 0           # when this boss's half Grist ends (unix time), set by /battle
         self.enemy_name = enemy_name
         self.grist_reward = grist_reward  # Grist for winning (gristRewards in utils.py)
         self.enemy_kind = enemy_kind      # the /battle choice ("Jack Noir"), items with that drop_from can drop
@@ -1931,18 +1931,6 @@ class BattleView(discord.ui.View):
         path = self.update_scene()
         return {"attachments": [discord.File(path)]} if path else {}
 
-    def fill_grist_cache(self, grist):
-        """How much of a battle's Grist fits in the player's Grist Cache (GRIST_CACHE_LIMIT in utils.py), what to $set for
-        it, and when the cache empties if it is full now (otherwise None)."""
-        now = int(time.time())
-        user_data = inventory_collection.find_one({"user_id": self.user_id}) or {}
-        cache, empties = user_data.get("grist_cache", 0), user_data.get("grist_cache_empties", 0)
-        if now >= empties:  # empty again (or the first Grist ever)
-            cache, empties = 0, now + GRIST_CACHE_HOURS * 3600
-        given = max(0, min(grist, GRIST_CACHE_LIMIT - cache))
-        full = cache + given >= GRIST_CACHE_LIMIT
-        return given, {"grist_cache": cache + given, "grist_cache_empties": empties}, empties if full else None
-
     def end_battle(self, ending):
         """Cleans up the battle in battle.py, sets inBattle back to false and disables every button.
         A victory also gives the Grist reward, the text about it is returned for the embed."""
@@ -1955,29 +1943,10 @@ class BattleView(discord.ui.View):
         # set in mongodb battle over (and add the Grist in the same update when they won)
         update = {"$set": {"inBattle": False}}
         reward_text = ""
-        halved = self.boss_wins is not None and self.boss_wins >= BOSS_FULL_REWARD_WINS
         if ending == "victory" and self.grist_reward:
-            # only what still fits in their Grist Cache, nothing is said about it until it is full
-            given, cache, full_until = self.fill_grist_cache(self.grist_reward + bonus)
-            update["$set"].update(cache)
-            if given:
-                update["$inc"] = {"grist": given}
-                notes = ([f"half Grist, you've already beaten **{self.enemy_kind}** {self.boss_wins} times, "
-                          f"full Grist again <t:{self.half_until}:R>"] if halved else []) \
-                        + ([f"+{bonus} from **{itemTitle(bonus_item)}**"] if bonus else [])
-                note_text = f" ({', '.join(notes)})" if notes and given == self.grist_reward + bonus else ""
-                reward_text = f"\n💰 You got **{given}** Grist{note_text}! Spend it in **/item store**."
-            if full_until:
-                reward_text += ("\n📦 That filled your **Grist Cache**! " if given else "\n📦 Your **Grist Cache** is full. ") \
-                               + f"Battles give Grist again <t:{full_until}:R>."
-        # bosses: count the win, after BOSS_FULL_REWARD_WINS wins that boss only gives half Grist for BOSS_HALF_REWARD_HOURS
-        if ending == "victory" and self.boss_wins is not None:
-            update.setdefault("$inc", {})[f"boss_wins.{self.enemy_kind}"] = 1
-            if self.boss_wins + 1 == BOSS_FULL_REWARD_WINS:
-                half_until = int(time.time()) + BOSS_HALF_REWARD_HOURS * 3600
-                update["$set"][f"boss_half_until.{self.enemy_kind}"] = half_until
-                reward_text += (f"\n📉 That was win number {BOSS_FULL_REWARD_WINS} against **{self.enemy_kind}**, "
-                                f"it only gives half Grist until <t:{half_until}:f>.")
+            update["$inc"] = {"grist": self.grist_reward + bonus}
+            note_text = f" (+{bonus} from **{itemTitle(bonus_item)}**)" if bonus else ""
+            reward_text = f"\n💰 You got **{self.grist_reward + bonus}** Grist{note_text}! Spend it in **/item store**."
         # the Conquistador's Loot & Pillage: beating him gets all the looted Grist back, otherwise it is gone (never below 0 Grist)
         if stolen and ending == "victory":
             reward_text += f"\n💰 You took back the **{stolen}** Grist **{self.enemy_kind}** looted!"
@@ -2145,7 +2114,7 @@ async def battle(interaction: discord.Interaction, categories: app_commands.Choi
     # set inbattle in mongodb
     inventory_collection.update_one(
         {"user_id": interaction.user.id},
-        {"$set": {"inBattle": True}}
+        {"$set": {"inBattle": True}, "$inc": {f"fought.{enemy}": 1}}  # fought = /profile's most fought enemies
     )
 
     enemy_title = enemy if len(enemyList) == 1 or enemy in enemyGroups else f"{len(enemyList)} {enemy}s"
@@ -2154,20 +2123,7 @@ async def battle(interaction: discord.Interaction, categories: app_commands.Choi
     if reward_name not in gristRewards:
         print(f"No Grist reward for {reward_name!r} in gristRewards (utils.py), winning this battle gives 0 Grist")
     grist_reward = gristRewards.get(reward_name, 0)
-    # bosses (bossEnemies in utils.py) only give half Grist (rounded up) once the player has beaten that boss 5 times
-    boss_wins = (user_data.get("boss_wins") or {}).get(enemy, 0) if enemy in bossEnemies else None
-    # the half Grist lasts BOSS_HALF_REWARD_HOURS after the 5th win, then the wins against that boss count from 0 again
-    half_until = (user_data.get("boss_half_until") or {}).get(enemy, 0)
-    if boss_wins is not None and boss_wins >= BOSS_FULL_REWARD_WINS and time.time() >= half_until:
-        boss_wins = 0
-        inventory_collection.update_one(
-            {"user_id": interaction.user.id},
-            {"$set": {f"boss_wins.{enemy}": 0}, "$unset": {f"boss_half_until.{enemy}": ""}}
-        )
-    if boss_wins is not None and boss_wins >= BOSS_FULL_REWARD_WINS:
-        grist_reward = (grist_reward + 1) // 2
-    battle_view = BattleView(interaction.user.id, enemy_title, grist_reward, enemy, boss_wins)
-    battle_view.half_until = half_until
+    battle_view = BattleView(interaction.user.id, enemy_title, grist_reward, enemy)
     battle_view.scene = (scene_base, enemy_sprites, team)  # for drawing the picture again when someone goes down or gets summoned
     battle_view.update_scene()  # someone can already be down before round 1 is shown (an item made the team skip turns)
     battle_embed = build_battle_embed(interaction.user.id, enemy_title)
@@ -2380,6 +2336,226 @@ async def trade(interaction: discord.Interaction, user: discord.User, char: str,
     await interaction.followup.send(f"Sent your trade request to **{user.display_name}** {where}: you give {trade_text(giving, quantity)}"
                                     + (f" and get {trade_text(wanting, want_quantity)}." if wanting else " as a gift.")
                                     + f" They have {TRADE_TIMEOUT // 60} minutes to answer.", ephemeral=True)
+
+
+# ============================================================================
+# /index: the bestiary (indexEntries in utils.py)
+# ============================================================================
+def index_sources(entry):
+    """stats_from of an /index entry as a list: 1 enemy, an enemyGroups fight, or a list of enemies (the Archagents)."""
+    sources = entry.get("stats_from") or []
+    return [sources] if isinstance(sources, str) else list(sources)
+
+
+for index_category, index_list in indexEntries.items():
+    for index_name, index_entry in index_list.items():
+        if not os.path.exists(index_entry["image"]):
+            print(f"[INDEX WARNING] The picture of {index_name} in /index ({index_entry['image']}) doesn't exist, so it shows without one.")
+        for source in index_sources(index_entry):
+            if source not in enemyAttributes and source not in enemyGroups:
+                print(f"[INDEX WARNING] {index_name} in /index has {source!r} in stats_from, but there's no enemy called that.")
+
+
+def index_stats(entry):
+    """The Stats text of an /index entry: the real battle stats of its enemies (1 line each), or the ones typed in utils.py."""
+    enemies = [enemy for source in index_sources(entry) for enemy in enemyGroups.get(source, {}).get("enemies", [source]) if enemy in enemyAttributes]
+    if enemies:
+        lines = []
+        for enemy in enemies:
+            hp, attack, defense, _, evasion, accuracy = enemyAttributes[enemy][:6]
+            stats = f"HP {hp} · ATK {attack} · DEF {defense} · ACC {accuracy} · EVA {evasion}"
+            lines.append(f"**{enemy}**: {stats}" if len(enemies) > 1 else stats)
+        return "\n".join(lines)
+    return " · ".join(f"{stat} {'?' if value is None else value}" for stat, value in (entry.get("stats") or {}).items()) or "?"
+
+
+async def index_entry_autocomplete(interaction: discord.Interaction, current: str):
+    """The entries in the category already picked in /index (all of them if none is picked yet)."""
+    category = interaction.namespace.category
+    typed = current.strip().lower().replace("’", "'")
+    return [app_commands.Choice(name=name, value=name) for group, entries in indexEntries.items() if category in (group, None) or category not in indexEntries
+            for name in entries if typed in name.lower()][:25]
+
+
+@bot.tree.command(name="index")
+@app_commands.describe(category="Which kind of enemy", entry="Which one to look at")
+@app_commands.choices(category=[app_commands.Choice(name=name, value=name) for name in indexEntries])
+@app_commands.autocomplete(entry=index_entry_autocomplete)
+async def index_command(interaction: discord.Interaction, category: app_commands.Choice[str], entry: str):
+    """Look up an enemy: its stats, a description and its picture"""
+    entries = indexEntries[category.value]
+    name = next((name for name in entries if name.lower() == entry.strip().lower().replace("’", "'")), None)
+    if name is None:
+        typed = discord.utils.escape_mentions(discord.utils.escape_markdown(entry.strip()[:100]))
+        await interaction.response.send_message(f"There is no **{typed}** in **{category.name}**. Pick one of these: "
+                                                + ", ".join(f"**{name}**" for name in entries), ephemeral=True)
+        return
+    info = entries[name]
+    embed = discord.Embed(title=name, color=0x3f48cc)
+    embed.add_field(name="Stats", value=index_stats(info), inline=False)  # stats first, then the description
+    embed.add_field(name="Description", value=info.get("description") or "No description yet.", inline=False)
+    embed.set_footer(text=category.name)
+    if os.path.exists(info["image"]):
+        filename = os.path.basename(info["image"])
+        embed.set_image(url=f"attachment://{filename}")  # attached, so a .gif plays
+        await interaction.response.send_message(embed=embed, file=discord.File(info["image"], filename=filename))
+    else:
+        await interaction.response.send_message(embed=embed)
+
+
+# ============================================================================
+# /profile view and /profile edit
+# ============================================================================
+# Saved on the player: "fought" (how many times they started a /battle against each enemy, like {"Jack Noir": 3}), "emblems" (the
+# ids of the achievement emblems they have, from achievementEmblems in utils.py, given by hand in MongoDB for now) and "profile"
+# (what /profile edit changed: "favorite" = a dev name, "hidden_emblems" = emblem ids they hid, "hide_most_fought" = true when hidden)
+
+profile_group = app_commands.Group(name="profile", description="Your profile: team, favorite character, most fought enemies and emblems")
+EMBLEMS_PER_ROW = 3
+for emblem_id, emblem in achievementEmblems.items():
+    if not os.path.exists(emblem["image"]):
+        print(f"[EMBLEM WARNING] The picture of the {emblem_id} emblem ({emblem['image']}) doesn't exist, so /profile can't show it.")
+
+
+def player_emblems(user_data):
+    """The emblem ids a player has, in the order of achievementEmblems (ids that aren't in it are left out)."""
+    owned = user_data.get("emblems") or []
+    for emblem_id in owned:
+        if emblem_id not in achievementEmblems:
+            print(f"[EMBLEM WARNING] Player {user_data.get('user_id')} has an emblem called {emblem_id!r}, but achievementEmblems in utils.py doesn't have it.")
+    return [emblem_id for emblem_id in achievementEmblems if emblem_id in owned]
+
+
+def emblem_picture(emblem_ids):
+    """The emblems at the size they were made, EMBLEMS_PER_ROW in a row, as 1 PNG for the bottom of /profile view (None if there are none)."""
+    pictures = [Image.open(achievementEmblems[e]["image"]).convert("RGBA") for e in emblem_ids if os.path.exists(achievementEmblems[e]["image"])]
+    if not pictures:
+        return None
+    gap, width, height = 10, max(p.width for p in pictures), max(p.height for p in pictures)
+    columns, rows = min(EMBLEMS_PER_ROW, len(pictures)), -(-len(pictures) // EMBLEMS_PER_ROW)
+    sheet = Image.new("RGBA", (columns * (width + gap) - gap, rows * (height + gap) - gap), (0, 0, 0, 0))  # see-through
+    for n, picture in enumerate(pictures):
+        sheet.paste(picture, ((n % EMBLEMS_PER_ROW) * (width + gap), (n // EMBLEMS_PER_ROW) * (height + gap)), picture)
+    buffer = io.BytesIO()
+    sheet.save(buffer, "PNG")
+    buffer.seek(0)
+    return buffer
+
+
+@profile_group.command(name="view")
+async def profile_view(interaction: discord.Interaction):
+    """Show your profile: your team, favorite character, most fought enemies and emblems"""
+    user_data = inventory_collection.find_one({"user_id": interaction.user.id})
+    if not user_data:
+        await interaction.response.send_message(f"{interaction.user.mention} No inventory data found. Please contact an Admin immediately.")
+        return
+    settings = user_data.get("profile") or {}
+    embed = discord.Embed(color=0x3f48cc)
+    embed.set_author(name=interaction.user.name)                  # their Discord username, top left
+    embed.set_thumbnail(url=interaction.user.display_avatar.url)  # their profile picture, top right
+
+    team = user_data.get("team", [])
+    embed.add_field(name="Team", value="\n".join(f"**{n}.** {characterTitles.get(team[n - 1], team[n - 1]) if n <= len(team) else 'Empty'}"
+                                                 for n in range(1, 5)), inline=False)
+    favorite = settings.get("favorite")
+    embed.add_field(name="Favorite Character", value=characterTitles.get(favorite, favorite) if favorite else "None yet (pick one with **/profile edit**)", inline=False)
+    if not settings.get("hide_most_fought"):
+        fought = sorted((user_data.get("fought") or {}).items(), key=lambda pair: -pair[1])[:3]
+        embed.add_field(name="Most Fought Enemies", value="\n".join(f"**{n}.** {enemy}: {count} time{'' if count == 1 else 's'}"
+                                                                    for n, (enemy, count) in enumerate(fought, start=1)) or "No battles yet", inline=False)
+
+    # the emblems at the bottom, as their own pictures (all of them unless they hid some with /profile edit)
+    owned = player_emblems(user_data)
+    shown = [e for e in owned if e not in settings.get("hidden_emblems", [])]
+    picture = emblem_picture(shown)
+    if shown:
+        embed.add_field(name="Emblems", value=" • ".join(achievementEmblems[e]["name"] for e in shown), inline=False)
+    elif not owned:
+        embed.add_field(name="Emblems", value="None yet", inline=False)
+    if picture:
+        embed.set_image(url="attachment://emblems.png")
+        await interaction.response.send_message(embed=embed, file=discord.File(picture, filename="emblems.png"))
+    else:
+        await interaction.response.send_message(embed=embed)
+
+
+async def profile_emblem_autocomplete(interaction: discord.Interaction, current: str):
+    """emblem in /profile edit: the emblems the player has, with whether they are shown right now."""
+    user_data = inventory_collection.find_one({"user_id": interaction.user.id}) or {}
+    hidden = (user_data.get("profile") or {}).get("hidden_emblems", [])
+    typed = current.strip().lower()
+    return [app_commands.Choice(name=f"{achievementEmblems[e]['name']} ({'hidden' if e in hidden else 'shown'})", value=e)
+            for e in player_emblems(user_data) if typed in achievementEmblems[e]["name"].lower()][:25]
+
+
+@profile_group.command(name="edit")
+@app_commands.describe(favorite_char="Your favorite character", favorite_type="Which of their cards goes on your profile",
+                       emblem="One of your emblems to show or hide", emblem_shown="True shows it, False hides it (leave it empty to switch it)",
+                       show_most_fought="Show your most fought enemies on your profile")
+@app_commands.choices(favorite_char=character_group_choices)
+@app_commands.autocomplete(favorite_type=card_autocomplete("favorite_char"), emblem=profile_emblem_autocomplete)
+async def profile_edit(interaction: discord.Interaction, favorite_char: app_commands.Choice[str] = None, favorite_type: str = None,
+                       emblem: str = None, emblem_shown: bool = None, show_most_fought: bool = None):
+    """Change your profile: favorite character, which emblems are shown and your most fought enemies"""
+    user_data = inventory_collection.find_one({"user_id": interaction.user.id})
+    if not user_data:
+        await interaction.response.send_message(f"{interaction.user.mention} No inventory data found. Please contact an Admin immediately.", ephemeral=True)
+        return
+    settings = user_data.get("profile") or {}
+    shown_text = lambda text: discord.utils.escape_mentions(discord.utils.escape_markdown(text.strip()[:100]))
+    changes, done = {}, []
+
+    # the favorite: a character and their card, like /team (it has to be one they own)
+    if favorite_char or favorite_type:
+        if not favorite_type:
+            await interaction.response.send_message(f"Pick which of **{favorite_char.name}'s** cards in **favorite_type**.", ephemeral=True)
+            return
+        cards = character_groups[favorite_char.value] if favorite_char else all_characters
+        char = next((card for card in cards if favorite_type.strip().lower() in (card, characterTitles[card].lower())), None)
+        if not char:
+            problem = f"**{shown_text(favorite_type)}** is not one of **{favorite_char.name}'s** cards!" if favorite_char else f"There's no character called **{shown_text(favorite_type)}**."
+            await interaction.response.send_message(f"{problem} Pick one from the **favorite_type** menu.", ephemeral=True)
+            return
+        if user_data.get("inventory", {}).get(char, 0) < 1:
+            await interaction.response.send_message(f"You don't own **{characterTitles[char]}**, your favorite has to be one of your characters.", ephemeral=True)
+            return
+        changes["profile.favorite"] = char
+        done.append(f"Favorite character: **{characterTitles[char]}**")
+
+    # 1 emblem at a time: shown or hidden (emblems are all shown until they hide them)
+    if emblem or emblem_shown is not None:
+        owned = player_emblems(user_data)
+        picked = next((e for e in owned if emblem and emblem.strip().lower() in (e, achievementEmblems[e]["name"].lower())), None)
+        if not picked:
+            have = ", ".join(f"**{achievementEmblems[e]['name']}**" for e in owned) or "none yet"
+            ask = f"You don't have an emblem called **{shown_text(emblem)}**." if emblem else "Pick which emblem in **emblem**."
+            await interaction.response.send_message(f"{ask} Your emblems: {have}", ephemeral=True)
+            return
+        hidden = [e for e in settings.get("hidden_emblems", []) if e != picked]
+        show = (picked in settings.get("hidden_emblems", [])) if emblem_shown is None else emblem_shown
+        changes["profile.hidden_emblems"] = hidden if show else hidden + [picked]
+        done.append(f"**{achievementEmblems[picked]['name']}** emblem: {'shown' if show else 'hidden'}")
+
+    if show_most_fought is not None:
+        changes["profile.hide_most_fought"] = not show_most_fought
+        done.append(f"Most fought enemies: {'shown' if show_most_fought else 'hidden'}")
+
+    if not changes:
+        favorite = settings.get("favorite")
+        owned = player_emblems(user_data)
+        emblem_lines = ", ".join(f"{achievementEmblems[e]['name']} ({'hidden' if e in settings.get('hidden_emblems', []) else 'shown'})" for e in owned)
+        await interaction.response.send_message(
+            "Your profile settings:\n"
+            f"Favorite character: **{characterTitles.get(favorite, favorite) if favorite else 'none yet'}**\n"
+            f"Emblems: {emblem_lines or 'none yet'}\n"
+            f"Most fought enemies: {'hidden' if settings.get('hide_most_fought') else 'shown'}\n"
+            "Change them with the options of **/profile edit** (favorite_char + favorite_type, emblem + emblem_shown, show_most_fought).", ephemeral=True)
+        return
+    inventory_collection.update_one({"user_id": interaction.user.id}, {"$set": changes})
+    await interaction.response.send_message("Profile updated!\n" + "\n".join(done) + "\nSee it with **/profile view**.", ephemeral=True)
+
+
+bot.tree.add_command(profile_group)
 
 
 HELP_GIF_URL = "https://media.discordapp.net/attachments/796742546910871562/1442307872490000432/JITSTUCKMOBILEGAME.gif?ex=6926efa1&is=69259e21&hm=160f8b3552a36078f4941e02aafbb3408a95be77be4f5ffa6697ff3aacd53397&format=webp&animated=true"

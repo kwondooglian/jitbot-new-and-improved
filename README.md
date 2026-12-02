@@ -123,13 +123,11 @@ Players earn Grist by **winning** a /battle. Losing, retreating or letting the b
 Players can spend Grist on items, or on rolls with the **Buy a Roll** button in /item store. A roll costs 15 Grist and they can buy as many as they like. To change the price, edit **rollPrice** in utils.py and restart the bot.
 The **Buy 10 Rolls** button gives 10 rolls for 135 Grist, also as many times as they like. To change it, edit **rollBundleAmount** and **rollBundlePrice** in utils.py and restart the bot.
 
-**The Grist Cache:** a player can only get **3000** Grist from battles every **12 hours** (counted from the first Grist they get after it empties). Players don't see it until it is full. After that, wins give no Grist and say when the cache empties. Item drops and everything else still work, and daily rewards don't count. To change it, edit **GRIST_CACHE_LIMIT** and **GRIST_CACHE_HOURS** in utils.py and restart the bot. A player's cache is saved on their inventory in MongoDB (**grist_cache**, and **grist_cache_empties** as a unix time), deleting both empties it.
-
 To change the battle amounts, edit **gristRewards** in utils.py (search for it with CTRL + F) and restart the bot. A new enemy needs a line there too, otherwise beating it gives 0 Grist and the console says so. It also has to be added to a category in **battleCategories** (utils.py), otherwise it doesn't show up in /battle.
 
 **The Conquistador steals Grist** (Loot & Pillage): every party member that goes down while he is standing loots 10 Grist. Beating him gets all of it back on top of the reward. Losing, retreating or timing out loses it (a player can't go below 0 Grist). To change the amount or give it to another enemy, edit **enemyLoot** in utils.py.
 
-**Bosses** (Jack Noir, the Draconian Dignitary, the Courtyard Droll, the Hegemonic Brute and Garry's Mod) only pay full Grist for a player's first 5 wins against that boss. After the 5th win, that boss gives that player half (rounded up, so Jack Noir gives 18 and Garry's Mod 25) for the next 24 hours. Once the 24 hours are over, their wins against that boss count from 0 again, so they get 5 more full-Grist wins. Wins are counted per boss in **boss_wins** on each player's inventory document, and the time the half Grist ends is in **boss_half_until**. To change which enemies are bosses, the number of full-Grist wins or how long the half Grist lasts, edit **bossEnemies**, **BOSS_FULL_REWARD_WINS** and **BOSS_HALF_REWARD_HOURS** in utils.py.
+There is no limit on Grist from battles: every win pays its full reward, bosses too, as many times as players like.
 
 To give someone Grist by hand (for testing or as a reward), use MongoDB Compass:
 1. Open the **jitstuck** database, then the **inventory** collection.
@@ -212,6 +210,27 @@ Good to know:
  - Example: `/trade user:Friend01 char:[Rewind] Abraize Masood quantity:1 expect:[Sworn Protectorate of Creation] Jayden Ceballos expectquantity:1`
 
 The other player gets the request in a **DM** with a green **Yes** and a red **No** button (Discord only shows ephemeral messages to the person who used the command, so a DM is the private way to reach them). If their DMs are closed it goes in the channel instead, and only they can press the buttons. No changes the message to "The trade request was denied." Yes swaps the characters straight away. Both players' characters are checked again at that moment, so if either one doesn't have them anymore nothing is traded. A request expires after 10 minutes (**TRADE_TIMEOUT** in main.py), and the sender is told how it went. A character someone trades away completely also comes off their team.
+
+## Index
+**/index** shows an enemy's stats, a short description and its picture from graphics/bestiary. Players pick a **category** (Dersites, Underlings or Other) and then the **entry** in it.
+ - Everything is in **indexEntries** in utils.py: the categories, the entries in each one (in the order the menu shows them), their picture, description and stats.
+ - **stats_from** shows the real battle stats of that enemy (all 4 Heroes for Heroes of Legend), so they always match /battle. The Underlings have **stats** typed in instead, all **None** for now (shown as ?), and an empty description (shown as "No description yet."). Fill them in when they are ready.
+ - A new entry needs its picture in graphics/bestiary (a .gif plays like the Heroes of Legend one). A new category also needs **/syncapp**; new entries only need a restart.
+ - /index is new, so it needs **/syncapp** once (then CTRL + R in Discord).
+
+## Profiles
+**/profile view** shows a player's profile: their Discord username (top left), profile picture (top right), their team (slots 1 to 4), their favorite character, the 3 enemies they fought the most and their achievement emblems at the bottom. Discord needs a word after /profile, so viewing it is /profile view.
+
+**/profile edit** changes it (only the player sees the reply). Every option is optional, using it without any shows their settings:
+ - **favorite_char** + **favorite_type**: the favorite character, picked like in /team. It has to be a character they own.
+ - **emblem** + **emblem_shown**: shows or hides one of their emblems (True shows it, False hides it, leaving emblem_shown empty switches it). Every emblem is shown until it is hidden.
+ - **show_most_fought**: False hides the most fought enemies, True shows them again.
+
+Good to know:
+ - Every /battle a player starts counts as a fight against that enemy (wins, losses and retreats), saved in **fought** on their document in MongoDB. Fights from before /profile existed weren't counted.
+ - The emblems are in **achievementEmblems** in utils.py (id, name and PNG in graphics/emblems). Nothing gives them out yet: to give one, add its id to an **emblems** list on the player's document in MongoDB (in Compass: add a field `emblems`, type Array, with for example `spanishgold` in it). A new emblem needs its PNG in graphics/emblems and a line in achievementEmblems.
+ - What /profile edit changes is saved in **profile** on their document (**favorite**, **hidden_emblems**, **hide_most_fought**).
+ - /profile is new, so it needs **/syncapp** once (then CTRL + R in Discord).
 
 ## Daily rewards
 Players can use **/daily** once every 24 hours. Every claim moves them one day along a 7 day streak, and after day 7 it starts again at day 1. If more than 48 hours pass between two claims, the streak breaks and they go back to day 1. Every /daily reply is only visible to the player who used it.

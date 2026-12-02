@@ -141,6 +141,18 @@ otherImages = {
 
 NO_OWN_PNG = "./graphics/broke.png"
 
+# Achievement emblems, shown at the bottom of /profile view at the size they were made. A player has the ones whose id is in their
+# "emblems" list in MongoDB (the inventory collection, like "emblems": ["spanishgold", "heavylifter"]). Nothing gives them out yet,
+# add them by hand. "name" = what /profile shows, "image" = the PNG
+achievementEmblems = {
+    "beyondcanon": {"name": "Beyond Canon", "image": "./graphics/emblems/beyondcanon.png"},
+    "closetedfurry": {"name": "Closeted Furry", "image": "./graphics/emblems/closetedfurry.png"},
+    "hasntbeenapleasure": {"name": "Hasn't Been a Pleasure", "image": "./graphics/emblems/hasntbeenapleasure.png"},
+    "heavylifter": {"name": "Heavy Lifter", "image": "./graphics/emblems/heavylifter.png"},
+    "insulttoinjury": {"name": "Insult to Injury", "image": "./graphics/emblems/insulttoinjury.png"},
+    "spanishgold": {"name": "Spanish Gold", "image": "./graphics/emblems/spanishgold.png"},
+}
+
 R_ABRAIZE2_GIF = "https://media.discordapp.net/attachments/796742546910871562/1444044329583640748/R_ABRAIZE_PROD.gif?ex=692b4695&is=6929f515&hm=1ecc69064ddd0b38a7b3e9be1d13e2541c99e9e7c0948619b3d486e3ac440f06&=&width=678&height=438"
 SR_ABRAIZE_GIF = "https://media.discordapp.net/attachments/907662210619289600/1441575065413091500/SR_ABRAIZ.gif?ex=69414626&is=693ff4a6&hm=c51aa1cf7872069ee96e7365b27d288de2e9cb3d9780375137cebaf6d7196d89&=&width=813&height=524"
 SSR_ABRAIZE_GIF = "https://media.discordapp.net/attachments/796742546910871562/1453592615822950450/SSR_ABRAIZE.gif?ex=6955435e&is=6953f1de&hm=ef8fb3a6bcb7f6fccec9f36850b8b8d3954a9bfc118843171d03fdf9af369e68&=&width=678&height=438"
@@ -303,8 +315,46 @@ battleCategories = {
     # "Heroes of Legend" is commented out of the Bosses, so nobody can fight them right now (everything about them is still here,
     # put it back in the list to bring the fight back)
     "Bosses": ["Jack Noir", "Draconian Dignitary", "Courtyard Droll", "Hegemonic Brute"],  # , "Heroes of Legend"
-    "Event Characters": ["Garry's Mod"],
+    # Garry's Mod is commented out (with his Event Characters category, it would be empty), so nobody can fight him right now
+    # (everything about him is still here, take the # away to bring the fight back)
+    # "Event Characters": ["Garry's Mod"],
     "Training": ["Cheegsprite"],
+}
+
+# /index: the bestiary, by category, in the order the menus show them. Every entry has its picture (graphics/bestiary, a .gif moves)
+# and a short "description". Its stats are either "stats_from" = the enemy, enemyGroups fight or [list of enemies] whose real battle
+# stats are shown (1 line each), so they always match what players fight, or "stats" typed here (None shows as ?, fill them in when
+# the enemy is ready)
+indexEntries = {
+    "Dersites": {
+        "Ruffians": {"image": "./graphics/bestiary/ruffian.png", "stats_from": "Ruffian1",
+                     "description": "Dersite lowlives who live off of the street and its comings and goings."},
+        "Spearmen": {"image": "./graphics/bestiary/spearman.png", "stats_from": "Spearman",
+                     "description": "Armed Dersite citizenry, living almost exclusively for the petty brutality they get to inflict on their less privileged bretheren."},
+        "Grunts": {"image": "./graphics/bestiary/grunt.png", "stats_from": "Grunt",
+                   "description": "Genetically modified Dersites bred in a laboratory in order to maximize size and strength, while minimizing intelligence."},
+        "Agents": {"image": "./graphics/bestiary/agent.png", "stats_from": "Agent",
+                   "description": "Mediators between the Archagents and the enforcer classes, ensuring the flow of information. Usually rather cruel and mocking to their perceived subordinates."},
+        "The Archagents": {"image": "./graphics/bestiary/archagents.png", "description": "The Four Highest members of the Dersite civilian hierarchy, reporting directly to the nobility about the progress of projects and the state of the citizenry.",
+                       "stats_from": ["Jack Noir", "Draconian Dignitary", "Hegemonic Brute", "Courtyard Droll"]},
+        "Tenientes": {"image": "./graphics/bestiary/teniente.png", "stats_from": "Teniente",
+                      "description": "Rabblerousing Dersite Noble youth who prefer the honour of a good duel and the showmanship of feathers & colors rather than the good old-fashioned systemic exploitation."},
+        "Conquistadors": {"image": "./graphics/bestiary/conquistador.png", "stats_from": "Conquistador",
+                          "description": "Violently irredeemable Dersite conquerors who carelessly slash, pillage, and destroy whatever is in their sight."},
+    },
+    "Underlings": {
+        "Imps": {"image": "./graphics/bestiary/imps.png", "description": "The lowest, smallest, and weakest of the Underlings. Strangely, they are rather polite, and will leave if asked nicely.", "stats": {"HP": None, "ATK": None, "DEF": None, "ACC": None, "EVA": None}},
+        "Ogre": {"image": "./graphics/bestiary/ogre.png", "description": "Massive, hulking underlings that violently crush whatever they see.", "stats": {"HP": None, "ATK": None, "DEF": None, "ACC": None, "EVA": None}},
+        "Basilisk": {"image": "./graphics/bestiary/basilisk.png", "description": "Slinking, dangerous underlings that bite with their sharp fangs and deliver a terrible fire-breathing attack.", "stats": {"HP": None, "ATK": None, "DEF": None, "ACC": None, "EVA": None}},
+        "Lich": {"image": "./graphics/bestiary/lich.png", "description": "Strong, magically gifted underling who supercharges all of their allies with their latent aspect-bound power.", "stats": {"HP": None, "ATK": None, "DEF": None, "ACC": None, "EVA": None}},
+        "Giclops": {"image": "./graphics/bestiary/giclops.png", "description": "A triumphantly huge underling with a terrifying frame and a large. singular eye that can cast it's own powerful moves.", "stats": {"HP": None, "ATK": None, "DEF": None, "ACC": None, "EVA": None}},
+    },
+    "Other": {
+        "Garry's Mod": {"image": "./graphics/bestiary/garrysmod.png", "stats_from": "Garry's Mod",
+                        "description": "The sole stopper of all internet and computational activity due to his addon's sheer size and overwhelming presence. Good luck getting your computer to boot now, chump."},
+        "Heroes of Legend": {"image": "./graphics/bestiary/heroesoflegend.gif", "stats_from": "Heroes of Legend",
+                             "description": "Purgatorial Heroes of the bygone era."},
+    },
 }
 
 # Grist the player gets for WINNING a /battle (losing, retreating or timing out gives nothing)
@@ -326,19 +376,6 @@ gristRewards = {
     "Conquistador": 22,
     "Cheegsprite": 0,
 }
-# Bosses: once a player has beaten a boss BOSS_FULL_REWARD_WINS times, that boss only gives them half Grist (rounded up)
-# for BOSS_HALF_REWARD_HOURS hours, after that their wins against it count from 0 again
-# (every player's wins are counted per boss, in "boss_wins" on their inventory document in MongoDB,
-#  and when their half Grist ends in "boss_half_until")
-bossEnemies = ["Jack Noir", "Draconian Dignitary", "Courtyard Droll", "Hegemonic Brute", "Garry's Mod"]
-BOSS_FULL_REWARD_WINS = 5
-BOSS_HALF_REWARD_HOURS = 24
-# The Grist Cache: a player can only get GRIST_CACHE_LIMIT Grist from winning battles, then it empties GRIST_CACHE_HOURS hours
-# after the first Grist that went in it. Players never see it until it is full, after that their wins give no Grist until it
-# empties (item drops and everything else still work). Daily rewards don't count.
-# (saved on their inventory document in MongoDB: "grist_cache" = Grist in it, "grist_cache_empties" = when it empties)
-GRIST_CACHE_LIMIT = 3000
-GRIST_CACHE_HOURS = 12
 
 # How much Grist 1 roll costs in /item store (a whole number above 0)
 rollPrice = 15
